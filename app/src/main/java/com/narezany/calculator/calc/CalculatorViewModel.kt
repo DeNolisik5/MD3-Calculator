@@ -17,6 +17,7 @@ data class CalculatorUiState(
     val history: String = "",
     val error: String? = null,
     val justEvaluated: Boolean = false,
+    val scientific: Boolean = false,
 ) {
     val previewVisible: Boolean
         get() = preview.isNotEmpty() && preview != expression && error == null
@@ -37,7 +38,7 @@ class CalculatorViewModel(private val savedState: SavedStateHandle) : ViewModel(
         val current = _state.value
         var expression = if (current.error != null || current.justEvaluated) "" else current.expression
 
-        if (expression.endsWith("%") || expression.endsWith(")")) expression += "×"
+        if (needsMultiply(expression)) expression += "×"
 
         val number = trailingNumber(expression)
         if (number.count { it.isDigit() } >= MAX_INPUT_DIGITS) return
@@ -48,14 +49,14 @@ class CalculatorViewModel(private val savedState: SavedStateHandle) : ViewModel(
             else -> expression + digit
         }
 
-        commit(CalculatorUiState(expression = expression, history = current.history))
+        commit(inputState(current, expression))
     }
 
     fun onDecimal() {
         val current = _state.value
         var expression = if (current.error != null || current.justEvaluated) "" else current.expression
 
-        if (expression.endsWith("%") || expression.endsWith(")")) expression += "×"
+        if (needsMultiply(expression)) expression += "×"
 
         val number = trailingNumber(expression)
         if (number.contains('.')) return
@@ -66,7 +67,7 @@ class CalculatorViewModel(private val savedState: SavedStateHandle) : ViewModel(
             else -> "$expression."
         }
 
-        commit(CalculatorUiState(expression = expression, history = current.history))
+        commit(inputState(current, expression))
     }
 
     fun onOperator(symbol: String) {
@@ -74,20 +75,25 @@ class CalculatorViewModel(private val savedState: SavedStateHandle) : ViewModel(
         var expression = if (current.error != null) "" else current.expression
 
         if (expression.isEmpty()) {
-            if (symbol == "-") commit(CalculatorUiState(expression = "-"))
+            if (symbol == "-") commit(inputState(current, "-"))
             return
         }
         if (expression == "-") return
 
         val last = expression.last()
         expression = when {
+            // Allow unary minus right after a power operator: 2^-3
+            last == '^' && symbol == "-" -> if (expression.endsWith("^-")) expression else expression + "-"
+            // After an opening parenthesis only a unary minus makes sense.
+            last == '(' -> if (symbol == "-") expression + "-" else return
             last in OPERATORS -> expression.dropLast(1) + symbol
             last == '.' -> expression.dropLast(1) + symbol
-            last == '%' || last == ')' || last.isDigit() -> expression + symbol
+            last == '%' || last == ')' || last == '²' || last == 'π' || last == 'e' || last.isDigit() ->
+                expression + symbol
             else -> return
         }
 
-        commit(CalculatorUiState(expression = expression, history = current.history))
+        commit(inputState(current, expression))
     }
 
     fun onPercent() {
@@ -97,12 +103,12 @@ class CalculatorViewModel(private val savedState: SavedStateHandle) : ViewModel(
         var expression = current.expression
         val last = expression.lastOrNull() ?: return
         if (last == '%') return
-        if (!(last.isDigit() || last == ')' || last == '.')) return
+        if (!(last.isDigit() || last == ')' || last == '.' || last == '²' || last == 'π' || last == 'e')) return
 
         if (last == '.') expression = expression.dropLast(1)
         expression += "%"
 
-        commit(CalculatorUiState(expression = expression, history = current.history))
+        commit(inputState(current, expression))
     }
 
     fun onToggleSign() {
@@ -114,16 +120,19 @@ class CalculatorViewModel(private val savedState: SavedStateHandle) : ViewModel(
 
         val expression = current.expression
         if (expression.isEmpty() || expression == "-") {
-            commit(CalculatorUiState(expression = if (expression.isEmpty()) "-" else ""))
+            commit(inputState(current, if (expression.isEmpty()) "-" else ""))
             return
         }
-        if (expression.endsWith("%") || expression.endsWith(")")) return
+        if (expression.endsWith("%") || expression.endsWith(")") ||
+            expression.endsWith("²") || expression.endsWith("π") ||
+            expression.endsWith("e") || expression.endsWith("(")
+        ) return
 
         val match = LAST_NUMBER.find(expression) ?: return
         val start = match.range.first
         val before = expression.getOrNull(start - 1)
         val unaryMinus = before == '-' &&
-            (start - 1 == 0 || expression[start - 2] in "+-×÷(")
+            (start - 1 == 0 || expression[start - 2] in "+-×÷(^")
 
         val updated = if (unaryMinus) {
             expression.removeRange(start - 1, start)
@@ -131,7 +140,7 @@ class CalculatorViewModel(private val savedState: SavedStateHandle) : ViewModel(
             expression.substring(0, start) + "-" + expression.substring(start)
         }
 
-        commit(CalculatorUiState(expression = updated, history = current.history))
+        commit(inputState(current, updated))
     }
 
     fun onBackspace() {
@@ -144,10 +153,11 @@ class CalculatorViewModel(private val savedState: SavedStateHandle) : ViewModel(
         var expression = current.expression
         if (expression.isEmpty()) return
 
-        expression = expression.dropLast(1)
+        val token = FUNCTION_TOKENS.firstOrNull { expression.endsWith(it) }
+        expression = if (token != null) expression.dropLast(token.length) else expression.dropLast(1)
         if (expression == "-") expression = ""
 
-        commit(CalculatorUiState(expression = expression, history = current.history))
+        commit(inputState(current, expression))
     }
 
     fun onClear() = clear()
@@ -163,9 +173,11 @@ class CalculatorViewModel(private val savedState: SavedStateHandle) : ViewModel(
         val (result, error) = CalculatorEngine.formatOrError(cleaned)
         if (result != null) {
             commit(
-                CalculatorUiState(
+                current.copy(
                     expression = result,
                     history = "$cleaned =",
+                    preview = "",
+                    error = null,
                     justEvaluated = true,
                 )
             )
@@ -180,10 +192,79 @@ class CalculatorViewModel(private val savedState: SavedStateHandle) : ViewModel(
         }
     }
 
+    // ------------------------------------------------------- scientific keys
+
+    fun onFunction(token: String) {
+        val current = _state.value
+        var expression = if (current.error != null || current.justEvaluated) "" else current.expression
+        if (needsMultiply(expression)) expression += "×"
+        expression += token
+        commit(inputState(current, expression))
+    }
+
+    fun onConstant(symbol: String) {
+        val current = _state.value
+        var expression = if (current.error != null || current.justEvaluated) "" else current.expression
+        if (needsMultiply(expression)) expression += "×"
+        expression += symbol
+        commit(inputState(current, expression))
+    }
+
+    fun onOpenParen() {
+        val current = _state.value
+        var expression = if (current.error != null || current.justEvaluated) "" else current.expression
+        if (needsMultiply(expression)) expression += "×"
+        expression += "("
+        commit(inputState(current, expression))
+    }
+
+    fun onCloseParen() {
+        val current = _state.value
+        if (current.error != null || current.justEvaluated) return
+        val expression = current.expression
+        if (expression.isEmpty()) return
+        val opens = expression.count { it == '(' }
+        val closes = expression.count { it == ')' }
+        if (closes >= opens) return
+        val last = expression.last()
+        if (!(last.isDigit() || last == ')' || last == '%' || last == '²' || last == 'π' || last == 'e')) return
+        commit(inputState(current, expression + ")"))
+    }
+
+    fun onSquare() {
+        val current = _state.value
+        if (current.error != null) return
+        val expression = current.expression
+        val last = expression.lastOrNull() ?: return
+        if (!(last.isDigit() || last == ')' || last == '%' || last == '²' || last == 'π' || last == 'e')) return
+        commit(inputState(current, expression + "²"))
+    }
+
+    fun onToggleScientific() {
+        val current = _state.value
+        val next = current.copy(scientific = !current.scientific)
+        _state.value = next
+        persist(next)
+    }
+
     // -------------------------------------------------------------- helpers
 
     private fun clear() {
-        commit(CalculatorUiState())
+        commit(CalculatorUiState(scientific = _state.value.scientific))
+    }
+
+    private fun inputState(current: CalculatorUiState, expression: String): CalculatorUiState =
+        current.copy(
+            expression = expression,
+            preview = "",
+            error = null,
+            justEvaluated = false,
+        )
+
+    private fun needsMultiply(expression: String): Boolean {
+        val last = expression.lastOrNull() ?: return false
+        return last.isDigit() || last == ')' || last == '%' || last == '²' ||
+            last == 'π' || last == 'e'
     }
 
     private fun commit(state: CalculatorUiState) {
@@ -200,8 +281,11 @@ class CalculatorViewModel(private val savedState: SavedStateHandle) : ViewModel(
 
     private fun CalculatorUiState.withPreview(): CalculatorUiState {
         val base = CalculatorEngine.trimIncomplete(expression)
-        val hasOperators = expression.any { it in OPERATORS || it == '%' }
-        val preview = if (base.isBlank() || !hasOperators || justEvaluated) {
+        val interesting = expression.any {
+            it in OPERATORS || it == '%' || it == '²' || it == 'π' || it == 'e' ||
+                it == '(' || it == ')'
+        } || FUNCTIONS.any { expression.contains(it) }
+        val preview = if (base.isBlank() || !interesting || justEvaluated) {
             ""
         } else {
             val (value, _) = CalculatorEngine.formatOrError(base)
@@ -213,12 +297,18 @@ class CalculatorViewModel(private val savedState: SavedStateHandle) : ViewModel(
     private fun persist(state: CalculatorUiState) {
         savedState[KEY_EXPRESSION] = state.expression
         savedState[KEY_HISTORY] = state.history
+        savedState[KEY_SCIENTIFIC] = state.scientific
     }
 
     private fun restore(): CalculatorUiState {
         val expression = savedState.get<String>(KEY_EXPRESSION).orEmpty()
         val history = savedState.get<String>(KEY_HISTORY).orEmpty()
-        return CalculatorUiState(expression = expression, history = history).withPreview()
+        val scientific = savedState.get<Boolean>(KEY_SCIENTIFIC) ?: false
+        return CalculatorUiState(
+            expression = expression,
+            history = history,
+            scientific = scientific,
+        ).withPreview()
     }
 
     /** Last typed number (may contain a dot), or an empty string. */
@@ -230,10 +320,13 @@ class CalculatorViewModel(private val savedState: SavedStateHandle) : ViewModel(
     companion object {
         private const val KEY_EXPRESSION = "calculator_expression"
         private const val KEY_HISTORY = "calculator_history"
+        private const val KEY_SCIENTIFIC = "calculator_scientific"
         private const val MAX_INPUT_DIGITS = 15
         private const val MAX_EXPRESSION_LENGTH = 200
 
-        private val OPERATORS = setOf('+', '-', '×', '÷')
+        private val OPERATORS = setOf('+', '-', '×', '÷', '^')
+        private val FUNCTIONS = listOf("sin(", "cos(", "tan(", "ln(", "log(", "√(")
+        private val FUNCTION_TOKENS = FUNCTIONS
         private val LAST_NUMBER = Regex("""\d+(?:\.\d*)?$""")
         private val TRAILING_NUMBER = Regex("""-?\d*\.?\d*$""")
     }

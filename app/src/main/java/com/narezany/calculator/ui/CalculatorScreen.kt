@@ -8,6 +8,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -39,18 +41,28 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -63,6 +75,7 @@ import com.narezany.calculator.calc.CalculatorUiState
 import com.narezany.calculator.calc.CalculatorViewModel
 import com.narezany.calculator.ui.theme.CalculatorTheme
 import com.narezany.calculator.ui.theme.ExpressiveMotion
+import com.narezany.calculator.ui.theme.ThemeMode
 
 /** Every user intent the keypad can produce. */
 sealed interface CalcAction {
@@ -74,11 +87,22 @@ sealed interface CalcAction {
     data object Backspace : CalcAction
     data object Clear : CalcAction
     data object Equals : CalcAction
+    data class Function(val token: String) : CalcAction
+    data class Constant(val symbol: String) : CalcAction
+    data object OpenParen : CalcAction
+    data object CloseParen : CalcAction
+    data object Square : CalcAction
+    data object ToggleScientific : CalcAction
 }
 
 @Composable
-fun CalculatorRoute(viewModel: CalculatorViewModel = viewModel()) {
+fun CalculatorRoute(
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
+    onThemeModeChange: (ThemeMode) -> Unit = {},
+    viewModel: CalculatorViewModel = viewModel(),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
 
     CalculatorScreen(
         state = state,
@@ -92,9 +116,24 @@ fun CalculatorRoute(viewModel: CalculatorViewModel = viewModel()) {
                 CalcAction.Backspace -> viewModel.onBackspace()
                 CalcAction.Clear -> viewModel.onClear()
                 CalcAction.Equals -> viewModel.onEquals()
+                is CalcAction.Function -> viewModel.onFunction(action.token)
+                is CalcAction.Constant -> viewModel.onConstant(action.symbol)
+                CalcAction.OpenParen -> viewModel.onOpenParen()
+                CalcAction.CloseParen -> viewModel.onCloseParen()
+                CalcAction.Square -> viewModel.onSquare()
+                CalcAction.ToggleScientific -> viewModel.onToggleScientific()
             }
         },
+        onOpenSettings = { settingsOpen = true },
     )
+
+    if (settingsOpen) {
+        SettingsDialog(
+            themeMode = themeMode,
+            onThemeModeChange = onThemeModeChange,
+            onDismiss = { settingsOpen = false },
+        )
+    }
 }
 
 @Composable
@@ -102,9 +141,24 @@ fun CalculatorScreen(
     state: CalculatorUiState,
     onAction: (CalcAction) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenSettings: () -> Unit = {},
 ) {
     val haptics = rememberCalculatorHaptics()
     val colors = MaterialTheme.colorScheme
+
+    // One spatial spring drives every geometry change when the scientific
+    // keypad appears or disappears (with the M3E overshoot), while the fade
+    // uses the critically damped effects spring.
+    val sciFraction by animateFloatAsState(
+        targetValue = if (state.scientific) 1f else 0f,
+        animationSpec = ExpressiveMotion.spatial(),
+        label = "scientificFraction",
+    )
+    val sciAlpha by animateFloatAsState(
+        targetValue = if (state.scientific) 1f else 0f,
+        animationSpec = ExpressiveMotion.fastEffects(),
+        label = "scientificAlpha",
+    )
 
     Box(
         modifier = modifier
@@ -150,30 +204,252 @@ fun CalculatorScreen(
                 .padding(horizontal = 16.dp)
         ) {
             val landscape = maxWidth > maxHeight
+            val topPad = if (landscape) 4.dp else 8.dp
+            val bottomPad = if (landscape) 4.dp else 10.dp
+            val topBarHeight = if (landscape) 40.dp else 46.dp
+            val barGap = if (landscape) 6.dp else 10.dp
+            val gap = if (landscape) 8.dp else 12.dp
+
+            val available = (maxHeight - topPad - bottomPad - topBarHeight - barGap - gap)
+                .coerceAtLeast(0.dp)
+
+            val sciGeom = sciFraction.coerceIn(0f, 1.06f)
+            val baseDisplayFraction = if (landscape) 1f / 3.4f else 1f / 2.45f
+            val compactDisplayFraction = if (landscape) 0.25f else 0.30f
+            val displayFraction = (baseDisplayFraction +
+                (compactDisplayFraction - baseDisplayFraction) * sciGeom)
+                .coerceIn(0.14f, 0.55f)
+            val displayHeight = available * displayFraction
+            val keypadHeight = (available - displayHeight).coerceAtLeast(0.dp)
 
             Column(modifier = Modifier.fillMaxSize()) {
-                Spacer(Modifier.height(if (landscape) 6.dp else 10.dp))
+                Spacer(Modifier.height(topPad))
+
+                TopBar(
+                    scientific = state.scientific,
+                    height = topBarHeight,
+                    onToggleScientific = { onAction(CalcAction.ToggleScientific) },
+                    onOpenSettings = onOpenSettings,
+                    haptics = haptics,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                Spacer(Modifier.height(barGap))
 
                 DisplayPanel(
                     state = state,
                     compact = landscape,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f),
+                        .height(displayHeight),
                 )
 
-                Spacer(Modifier.height(if (landscape) 8.dp else 16.dp))
+                Spacer(Modifier.height(gap))
 
                 Keypad(
+                    height = keypadHeight,
+                    scientific = state.scientific,
+                    scientificFraction = sciGeom,
+                    scientificAlpha = sciAlpha.coerceIn(0f, 1f),
                     onAction = onAction,
                     haptics = haptics,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(if (landscape) 2.4f else 1.45f),
+                        .height(keypadHeight),
                 )
 
-                Spacer(Modifier.height(if (landscape) 4.dp else 10.dp))
+                Spacer(Modifier.height(bottomPad))
             }
+        }
+    }
+}
+
+/**
+ * Top-right connected button group: scientific mode toggle + settings.
+ *
+ * MD3 connected group geometry: the outer corners are fully rounded (pill),
+ * the corners facing the neighbour are only slightly rounded, and the two
+ * buttons sit 2dp apart. The scientific button morphs its width when active
+ * and both use M3E spatial/effects springs.
+ */
+@Composable
+private fun TopBar(
+    scientific: Boolean,
+    height: Dp,
+    onToggleScientific: () -> Unit,
+    onOpenSettings: () -> Unit,
+    haptics: CalculatorHaptics,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val outer = height / 2
+    val inner = if (height < 44.dp) 8.dp else 9.dp
+    val sciShape = RoundedCornerShape(
+        topStart = outer,
+        bottomStart = outer,
+        topEnd = inner,
+        bottomEnd = inner,
+    )
+    val settingsShape = RoundedCornerShape(
+        topStart = inner,
+        bottomStart = inner,
+        topEnd = outer,
+        bottomEnd = outer,
+    )
+
+    val sciWidth by animateDpAsState(
+        targetValue = if (scientific) 118.dp else 54.dp,
+        animationSpec = ExpressiveMotion.spatial(),
+        label = "scientificButtonWidth",
+    )
+
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ConnectedGroupButton(
+            shape = sciShape,
+            containerColor = if (scientific) colors.primary else colors.surfaceContainerHigh,
+            contentColor = if (scientific) colors.onPrimary else colors.onSurface,
+            onClickLabel = if (scientific) "Выключить научный режим" else "Включить научный режим",
+            haptics = haptics,
+            onClick = onToggleScientific,
+            modifier = Modifier
+                .height(height)
+                .width(sciWidth),
+        ) { contentColor ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Text(
+                    text = "ƒx",
+                    color = contentColor,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontStyle = FontStyle.Italic,
+                    maxLines = 1,
+                )
+                AnimatedVisibility(
+                    visible = scientific,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                ) {
+                    Text(
+                        text = "Научный",
+                        modifier = Modifier.padding(start = 6.dp),
+                        color = contentColor,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.width(2.dp))
+
+        ConnectedGroupButton(
+            shape = settingsShape,
+            containerColor = colors.surfaceContainerHigh,
+            contentColor = colors.onSurface,
+            onClickLabel = "Настройки",
+            haptics = haptics,
+            onClick = onOpenSettings,
+            modifier = Modifier
+                .height(height)
+                .width(if (height < 44.dp) 46.dp else 52.dp),
+        ) { contentColor ->
+            TuneIcon(color = contentColor, modifier = Modifier.size(22.dp))
+        }
+    }
+}
+
+@Composable
+private fun ConnectedGroupButton(
+    shape: Shape,
+    containerColor: Color,
+    contentColor: Color,
+    onClickLabel: String,
+    haptics: CalculatorHaptics,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable (Color) -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.93f else 1f,
+        animationSpec = ExpressiveMotion.spatial(),
+        label = "groupButtonScale",
+    )
+    val background by animateColorAsState(
+        targetValue = if (pressed) lerp(containerColor, contentColor, 0.16f) else containerColor,
+        animationSpec = ExpressiveMotion.effects(),
+        label = "groupButtonBackground",
+    )
+    val foreground by animateColorAsState(
+        targetValue = contentColor,
+        animationSpec = ExpressiveMotion.effects(),
+        label = "groupButtonForeground",
+    )
+
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .shadow(elevation = 2.dp, shape = shape, clip = false)
+            .clip(shape)
+            .background(background)
+            .border(1.dp, lerp(background, foreground, 0.14f), shape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(color = foreground),
+                onClickLabel = onClickLabel,
+                role = Role.Button,
+                onClick = {
+                    haptics.tick()
+                    onClick()
+                },
+            )
+            .semantics { contentDescription = onClickLabel },
+        contentAlignment = Alignment.Center,
+    ) {
+        content(foreground)
+    }
+}
+
+/** Simple "tune" sliders glyph drawn with Canvas, no icon dependency needed. */
+@Composable
+private fun TuneIcon(
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val stroke = 2.dp.toPx()
+        val knob = 2.9.dp.toPx()
+        val startX = 2.dp.toPx()
+        val endX = size.width - 2.dp.toPx()
+        val ys = floatArrayOf(0.25f * size.height, 0.5f * size.height, 0.75f * size.height)
+        val knobs = floatArrayOf(0.66f, 0.34f, 0.66f)
+        for (i in 0..2) {
+            val y = ys[i]
+            drawLine(
+                color = color,
+                start = Offset(startX, y),
+                end = Offset(endX, y),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round,
+            )
+            drawCircle(
+                color = color,
+                radius = knob,
+                center = Offset(size.width * knobs[i], y),
+            )
         }
     }
 }
@@ -290,6 +566,7 @@ private data class KeySpec(
     val description: String,
     val kind: KeyKind,
     val action: CalcAction,
+    val smallLabel: Boolean = false,
 )
 
 private val PressedCornerRadius = 20.dp
@@ -327,32 +604,113 @@ private val KeypadRows: List<List<KeySpec>> = listOf(
     ),
 )
 
+private val ScientificRows: List<List<KeySpec>> = listOf(
+    listOf(
+        KeySpec("sin", "Синус", KeyKind.Function, CalcAction.Function("sin("), smallLabel = true),
+        KeySpec("cos", "Косинус", KeyKind.Function, CalcAction.Function("cos("), smallLabel = true),
+        KeySpec("tan", "Тангенс", KeyKind.Function, CalcAction.Function("tan("), smallLabel = true),
+        KeySpec("xʸ", "Возвести в степень", KeyKind.Operator, CalcAction.Operator("^"), smallLabel = true),
+    ),
+    listOf(
+        KeySpec("ln", "Натуральный логарифм", KeyKind.Function, CalcAction.Function("ln("), smallLabel = true),
+        KeySpec("log", "Десятичный логарифм", KeyKind.Function, CalcAction.Function("log("), smallLabel = true),
+        KeySpec("√", "Квадратный корень", KeyKind.Function, CalcAction.Function("√(")),
+        KeySpec("x²", "Квадрат", KeyKind.Operator, CalcAction.Square, smallLabel = true),
+    ),
+    listOf(
+        KeySpec("π", "Число пи", KeyKind.Function, CalcAction.Constant("π")),
+        KeySpec("(", "Открыть скобку", KeyKind.Function, CalcAction.OpenParen),
+        KeySpec(")", "Закрыть скобку", KeyKind.Function, CalcAction.CloseParen),
+        KeySpec("e", "Число e", KeyKind.Function, CalcAction.Constant("e")),
+    ),
+)
+
 @Composable
 private fun Keypad(
+    height: Dp,
+    scientific: Boolean,
+    scientificFraction: Float,
+    scientificAlpha: Float,
     onAction: (CalcAction) -> Unit,
     haptics: CalculatorHaptics,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        KeypadRows.forEach { row ->
-            Row(
+    val gap = 10.dp
+    val showSci = scientific || scientificFraction > 0.01f
+    val heightValue = height.value.coerceAtLeast(0f)
+    // When fully open: 5 main rows + 3 slightly shorter scientific rows and
+    // 7 gaps fit into the keypad height.  Main rows take the rest.
+    val mainRowHeight = ((heightValue - 7f * gap.value) / 7.34f).coerceAtLeast(0f)
+    val sciRowHeight = mainRowHeight * 0.78f
+    val fullSciBlockValue = 3f * sciRowHeight + 3f * gap.value
+    val sciBlockHeight = (fullSciBlockValue * scientificFraction.coerceAtLeast(0f))
+        .coerceIn(0f, heightValue)
+        .dp
+
+    Column(modifier = modifier) {
+        if (showSci && fullSciBlockValue > 0f) {
+            // Clip-reveal: the inner column keeps its full height so the
+            // scientific keys are revealed as the block grows, and the main
+            // keypad slides and resizes in sync.
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    .height(sciBlockHeight)
+                    .clipToBounds(),
             ) {
-                row.forEach { key ->
-                    CalcKey(
-                        key = key,
-                        haptics = haptics,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                        onClick = { onAction(key.action) },
-                    )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(fullSciBlockValue.dp)
+                        .alpha(scientificAlpha),
+                ) {
+                    ScientificRows.forEach { row ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(sciRowHeight.dp),
+                            horizontalArrangement = Arrangement.spacedBy(gap),
+                        ) {
+                            row.forEach { key ->
+                                CalcKey(
+                                    key = key,
+                                    haptics = haptics,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight(),
+                                    onClick = { onAction(key.action) },
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(gap))
+                    }
+                }
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            verticalArrangement = Arrangement.spacedBy(gap),
+        ) {
+            KeypadRows.forEach { row ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(gap),
+                ) {
+                    row.forEach { key ->
+                        CalcKey(
+                            key = key,
+                            haptics = haptics,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                            onClick = { onAction(key.action) },
+                        )
+                    }
                 }
             }
         }
@@ -369,8 +727,9 @@ private fun Keypad(
  * effects spring (1.0 / 1600).
  *
  * At rest the key is a full pill (`percent = 50`). While pressed it morphs to
- * the M3 "large increased" corner (20dp) and back. The animated shape is
- * applied with `clip`, so background, border and ripple all follow it.
+ * the M3 "large increased" corner (20dp, or a proportional smaller corner on
+ * the shorter scientific keys) and back. The animated shape is applied with
+ * `clip`, so background, border and ripple all follow it.
  */
 @Composable
 private fun CalcKey(
@@ -406,9 +765,11 @@ private fun CalcKey(
     BoxWithConstraints(modifier = modifier) {
         // Rest: a full pill, exactly like an M3 Expressive button.
         val pillRadius = minOf(maxWidth, maxHeight) / 2
-        // Pressed: morph into the M3 "large increased" corner token.
+        // Pressed: morph into the M3 "large increased" corner token, but keep
+        // it proportional on the shorter scientific keys so the morph shows.
+        val pressedRadius = minOf(PressedCornerRadius, pillRadius * 0.66f)
         val cornerRadius by animateDpAsState(
-            targetValue = if (pressed) PressedCornerRadius else pillRadius,
+            targetValue = if (pressed) pressedRadius else pillRadius,
             animationSpec = spatialDp,
             label = "keyCornerRadius",
         )
@@ -438,7 +799,12 @@ private fun CalcKey(
         // Keys grow and shrink with the available space, so the keypad stays
         // readable in landscape as well. Captured here because BoxWithConstraints
         // scope is not accessible from the nested Box below.
-        val labelSize = (maxHeight.value * 0.42f).coerceIn(15f, 33f)
+        val baseSize = (maxHeight.value * 0.42f).coerceIn(15f, 33f)
+        val labelSize = if (key.smallLabel) {
+            (baseSize * 0.74f).coerceIn(13f, 22f)
+        } else {
+            baseSize
+        }
 
         Box(
             modifier = Modifier
@@ -477,12 +843,13 @@ private fun CalcKey(
 @Preview(showBackground = true, widthDp = 400, heightDp = 860)
 @Composable
 private fun CalculatorPreview() {
-    CalculatorTheme(darkTheme = true) {
+    CalculatorTheme(themeMode = ThemeMode.DARK) {
         CalculatorScreen(
             state = CalculatorUiState(
-                expression = "128×4+15%",
-                preview = "588.8",
+                expression = "sin(π÷2)+2²",
+                preview = "5",
                 history = "32÷8 =",
+                scientific = true,
             ),
             onAction = {},
         )

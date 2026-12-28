@@ -65,16 +65,29 @@ private val CalculatorShapes = Shapes(
     extraLarge = RoundedCornerShape(40.dp),
 )
 
+/** User selectable appearance, stored in SharedPreferences by SettingsViewModel. */
+enum class ThemeMode(val label: String) {
+    SYSTEM("Системная"),
+    LIGHT("Светлая"),
+    DARK("Тёмная"),
+}
+
 /**
+ * @param themeMode system / light / dark, chosen in the settings dialog.
  * @param dynamicColor when true (default) the palette is derived from the
  * user's wallpaper on Android 12+, i.e. Material You.
  */
 @Composable
 fun CalculatorTheme(
-    darkTheme: Boolean = isSystemInDarkThemeCompat(),
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
     dynamicColor: Boolean = true,
     content: @Composable () -> Unit,
 ) {
+    val darkTheme = when (themeMode) {
+        ThemeMode.SYSTEM -> isSystemInDarkThemeCompat()
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
     val context = LocalContext.current
     val colorScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
