@@ -10,10 +10,10 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import io.github.neoruaa.glasmio.core.GlasmioTheme
 
 private val LightColors = lightColorScheme(
     primary = LightPrimary,
@@ -78,7 +78,7 @@ enum class ThemeMode(val label: String) {
 /**
  * Whole-interface visual style:
  * - [MONET] — Material 3 Expressive with Material You dynamic colour;
- * - [GLASMIO] — iOS 27 Liquid Glass look recreated natively (Glasmio tokens).
+ * - [GLASMIO] — iOS 27 Liquid Glass powered by the real Glasmio library.
  */
 enum class InterfaceStyle(val label: String, val subtitle: String) {
     MONET("Monet", "Material 3 Expressive"),
@@ -105,29 +105,30 @@ fun CalculatorTheme(
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
+
+    if (style == InterfaceStyle.GLASMIO) {
+        // Real Glasmio theme: MaterialTheme + Glasmio token locals + iOS typography.
+        GlasmioTheme(isDark = darkTheme) {
+            CompositionLocalProvider(
+                LocalInterfaceStyle provides style,
+                content = content,
+            )
+        }
+        return
+    }
+
     val context = LocalContext.current
-    val colorScheme = when {
-        style == InterfaceStyle.GLASMIO -> glasmioColorScheme(darkTheme)
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-
-        darkTheme -> DarkColors
-        else -> LightColors
+    val colorScheme = if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    } else {
+        if (darkTheme) DarkColors else LightColors
     }
-    val glassColors = remember(darkTheme, style) {
-        defaultGlassColors(darkTheme, colorScheme.primary)
-    }
-    val typography = if (style == InterfaceStyle.GLASMIO) GlasmioTypography else CalculatorTypography
-    val shapes = if (style == InterfaceStyle.GLASMIO) GlasmioShapes else CalculatorShapes
 
-    CompositionLocalProvider(
-        LocalInterfaceStyle provides style,
-        LocalGlassColors provides glassColors,
-    ) {
+    CompositionLocalProvider(LocalInterfaceStyle provides style) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = typography,
-            shapes = shapes,
+            typography = CalculatorTypography,
+            shapes = CalculatorShapes,
             content = content,
         )
     }

@@ -75,15 +75,22 @@ import com.narezany.calculator.calc.CalculatorUiState
 import com.narezany.calculator.calc.CalculatorViewModel
 import com.narezany.calculator.ui.theme.CalculatorTheme
 import com.narezany.calculator.ui.theme.ExpressiveMotion
-import com.narezany.calculator.ui.theme.GlassColors
 import com.narezany.calculator.ui.theme.InterfaceStyle
-import com.narezany.calculator.ui.theme.LocalGlassColors
 import com.narezany.calculator.ui.theme.LocalInterfaceStyle
 import com.narezany.calculator.ui.theme.ThemeMode
 import com.narezany.calculator.ui.theme.calculatorOrange
-import com.narezany.calculator.ui.theme.liquidGlass
-import com.narezany.calculator.ui.theme.systemGray4
-import com.narezany.calculator.ui.theme.systemGray5
+import com.kyant.capsule.ContinuousRoundedRectangle
+import com.kyant.shapes.Capsule
+import io.github.neoruaa.glasmio.core.GlassColors as GlasmioGlassColors
+import io.github.neoruaa.glasmio.core.LocalGlassColors
+import io.github.neoruaa.glasmio.core.systemGray4
+import io.github.neoruaa.glasmio.core.systemGray5
+import io.github.neoruaa.glasmio.glass.GlassEmphasis
+import io.github.neoruaa.glasmio.glass.GlassSurface
+import io.github.neoruaa.glasmio.glass.GlasmioBackdropHost
+import io.github.neoruaa.glasmio.glass.NavigationGlassMaterial
+import io.github.neoruaa.glasmio.ui.GlasmioIconButton
+import androidx.compose.material3.LocalContentColor
 
 /** Every user intent the keypad can produce. */
 sealed interface CalcAction {
@@ -115,41 +122,54 @@ fun CalculatorRoute(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    val style = LocalInterfaceStyle.current
 
-    CalculatorScreen(
-        state = state,
-        onAction = { action ->
-            when (action) {
-                is CalcAction.Digit -> viewModel.onDigit(action.value)
-                is CalcAction.Operator -> viewModel.onOperator(action.symbol)
-                CalcAction.Decimal -> viewModel.onDecimal()
-                CalcAction.Percent -> viewModel.onPercent()
-                CalcAction.ToggleSign -> viewModel.onToggleSign()
-                CalcAction.Backspace -> viewModel.onBackspace()
-                CalcAction.Clear -> viewModel.onClear()
-                CalcAction.Equals -> viewModel.onEquals()
-                is CalcAction.Function -> viewModel.onFunction(action.token)
-                is CalcAction.Constant -> viewModel.onConstant(action.symbol)
-                CalcAction.OpenParen -> viewModel.onOpenParen()
-                CalcAction.CloseParen -> viewModel.onCloseParen()
-                CalcAction.Square -> viewModel.onSquare()
-                CalcAction.ToggleScientific -> viewModel.onToggleScientific()
-            }
-        },
-        backgroundGradient = backgroundGradient,
-        onOpenSettings = { settingsOpen = true },
-    )
-
-    if (settingsOpen) {
-        SettingsDialog(
-            interfaceStyle = interfaceStyle,
-            themeMode = themeMode,
+    val content: @Composable () -> Unit = {
+        CalculatorScreen(
+            state = state,
+            onAction = { action ->
+                when (action) {
+                    is CalcAction.Digit -> viewModel.onDigit(action.value)
+                    is CalcAction.Operator -> viewModel.onOperator(action.symbol)
+                    CalcAction.Decimal -> viewModel.onDecimal()
+                    CalcAction.Percent -> viewModel.onPercent()
+                    CalcAction.ToggleSign -> viewModel.onToggleSign()
+                    CalcAction.Backspace -> viewModel.onBackspace()
+                    CalcAction.Clear -> viewModel.onClear()
+                    CalcAction.Equals -> viewModel.onEquals()
+                    is CalcAction.Function -> viewModel.onFunction(action.token)
+                    is CalcAction.Constant -> viewModel.onConstant(action.symbol)
+                    CalcAction.OpenParen -> viewModel.onOpenParen()
+                    CalcAction.CloseParen -> viewModel.onCloseParen()
+                    CalcAction.Square -> viewModel.onSquare()
+                    CalcAction.ToggleScientific -> viewModel.onToggleScientific()
+                }
+            },
             backgroundGradient = backgroundGradient,
-            onInterfaceStyleChange = onInterfaceStyleChange,
-            onThemeModeChange = onThemeModeChange,
-            onBackgroundGradientChange = onBackgroundGradientChange,
-            onDismiss = { settingsOpen = false },
+            onOpenSettings = { settingsOpen = true },
         )
+
+        if (settingsOpen) {
+            SettingsDialog(
+                interfaceStyle = interfaceStyle,
+                themeMode = themeMode,
+                backgroundGradient = backgroundGradient,
+                onInterfaceStyleChange = onInterfaceStyleChange,
+                onThemeModeChange = onThemeModeChange,
+                onBackgroundGradientChange = onBackgroundGradientChange,
+                onDismiss = { settingsOpen = false },
+            )
+        }
+    }
+
+    if (style == InterfaceStyle.GLASMIO) {
+        GlasmioBackdropHost(
+            modifier = Modifier.fillMaxSize(),
+            sampledContent = { GlasmioWallpaper(LocalGlassColors.current) },
+            overlayContent = { content() },
+        )
+    } else {
+        content()
     }
 }
 
@@ -228,9 +248,8 @@ fun CalculatorScreen(
                         .background(colors.surface),
                 )
             }
-        } else {
-            GlasmioWallpaper(glass)
         }
+        // Glasmio wallpaper is drawn by GlasmioBackdropHost in CalculatorRoute.
 
         BoxWithConstraints(
             modifier = Modifier
@@ -305,7 +324,7 @@ fun CalculatorScreen(
  * visibly refract a living background. Independent of the Monet gradient switch.
  */
 @Composable
-private fun GlasmioWallpaper(glass: GlassColors) {
+private fun GlasmioWallpaper(glass: GlasmioGlassColors) {
     val isDark = glass.isDark
     val base = if (isDark) {
         Brush.verticalGradient(
@@ -418,19 +437,22 @@ private fun TopBar(
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            GlasmioTopButton(
-                width = sciWidth,
-                height = height,
-                active = scientific,
-                glass = glass,
-                onClickLabel = sciLabel,
-                haptics = haptics,
-                onClick = onToggleScientific,
-            ) { contentColor ->
+            GlassSurface(
+                shape = Capsule(),
+                emphasis = if (scientific) GlassEmphasis.Prominent else GlassEmphasis.Regular,
+                onClick = {
+                    haptics.tick()
+                    onToggleScientific()
+                },
+                modifier = Modifier
+                    .height(height)
+                    .width(sciWidth)
+                    .semantics { contentDescription = sciLabel },
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = "ƒx",
-                        color = contentColor,
+                        color = LocalContentColor.current,
                         fontSize = 17.sp,
                         fontWeight = FontWeight(560),
                         fontStyle = FontStyle.Italic,
@@ -445,7 +467,7 @@ private fun TopBar(
                         Text(
                             text = "Научный",
                             modifier = Modifier.padding(start = 6.dp),
-                            color = contentColor,
+                            color = LocalContentColor.current,
                             fontSize = 15.sp,
                             fontWeight = FontWeight(510),
                             letterSpacing = (-0.23).sp,
@@ -454,16 +476,15 @@ private fun TopBar(
                     }
                 }
             }
-            GlasmioTopButton(
-                width = if (height < 44.dp) 42.dp else 46.dp,
-                height = height,
-                active = false,
-                glass = glass,
-                onClickLabel = "Настройки",
-                haptics = haptics,
-                onClick = onOpenSettings,
-            ) { contentColor ->
-                TuneIcon(color = contentColor, modifier = Modifier.size(21.dp))
+            GlasmioIconButton(
+                onClick = {
+                    haptics.tick()
+                    onOpenSettings()
+                },
+                modifier = Modifier.semantics { contentDescription = "Настройки" },
+                size = height,
+            ) {
+                TuneIcon(color = LocalContentColor.current, modifier = Modifier.size(21.dp))
             }
         }
     } else {
@@ -528,71 +549,6 @@ private fun TopBar(
                 TuneIcon(color = contentColor, modifier = Modifier.size(22.dp))
             }
         }
-    }
-}
-
-/** Glasmio Liquid Glass capsule button used in the top action group. */
-@Composable
-private fun GlasmioTopButton(
-    width: Dp,
-    height: Dp,
-    active: Boolean,
-    glass: GlassColors,
-    onClickLabel: String,
-    haptics: CalculatorHaptics,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    content: @Composable (Color) -> Unit,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.90f else 1f,
-        animationSpec = ExpressiveMotion.spatial(),
-        label = "glassTopButtonScale",
-    )
-    val contentColor by animateColorAsState(
-        targetValue = if (active) Color.White else glass.content,
-        animationSpec = ExpressiveMotion.effects(),
-        label = "glassTopButtonContent",
-    )
-    val tint by animateColorAsState(
-        targetValue = if (active) glass.prominentContainer else glass.container,
-        animationSpec = ExpressiveMotion.effects(),
-        label = "glassTopButtonTint",
-    )
-    val shape = CircleShape
-
-    Box(
-        modifier = modifier
-            .height(height)
-            .width(width)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .liquidGlass(
-                shape = shape,
-                tint = tint,
-                colors = glass,
-                pressed = pressed,
-                prominent = active,
-                elevation = 8.dp,
-            )
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClickLabel = onClickLabel,
-                role = Role.Button,
-                onClick = {
-                    haptics.tick()
-                    onClick()
-                },
-            )
-            .semantics { contentDescription = onClickLabel },
-        contentAlignment = Alignment.Center,
-    ) {
-        content(contentColor)
     }
 }
 
@@ -693,7 +649,7 @@ private fun DisplayPanel(
     val colors = MaterialTheme.colorScheme
     val isGlass = LocalInterfaceStyle.current == InterfaceStyle.GLASMIO
     val glass = LocalGlassColors.current
-    val shape = if (isGlass) RoundedCornerShape(38.dp) else RoundedCornerShape(34.dp)
+    val shape = if (isGlass) ContinuousRoundedRectangle(38.dp) else RoundedCornerShape(34.dp)
     val scrollState = rememberScrollState()
 
     LaunchedEffect(state.expression) {
@@ -702,31 +658,16 @@ private fun DisplayPanel(
         scrollState.animateScrollTo(scrollState.maxValue)
     }
 
-    // Monet: translucent M3 surface. Glasmio: large Liquid Glass panel
-    // (38dp continuous corner, top specular sheen, gradient stroke, shadow).
-    val surfaceModifier = if (isGlass) {
-        Modifier.liquidGlass(
-            shape = shape,
-            tint = glass.container,
-            colors = glass,
-            elevation = 14.dp,
-        )
-    } else {
-        Modifier
-            .clip(shape)
-            .background(colors.surfaceContainerHigh.copy(alpha = 0.72f))
-            .border(1.dp, colors.outlineVariant.copy(alpha = 0.45f), shape)
-    }
-
     val contentColor = if (isGlass) glass.content else colors.onSurface
     val mutedColor = if (isGlass) glass.secondaryContent else colors.onSurfaceVariant
     val emptyColor = if (isGlass) glass.tertiaryContent else colors.onSurfaceVariant.copy(alpha = 0.45f)
     val previewColor = if (isGlass) glass.accent else colors.primary
     val errorColor = if (isGlass) glass.destructive else colors.error
 
+    val panelContent: @Composable () -> Unit = {
     Column(
-        modifier = modifier
-            .then(surfaceModifier)
+        modifier = Modifier
+            .fillMaxSize()
             .padding(horizontal = if (compact) 16.dp else 22.dp, vertical = if (compact) 10.dp else 18.dp),
         verticalArrangement = Arrangement.Bottom,
         horizontalAlignment = Alignment.End,
@@ -824,6 +765,25 @@ private fun DisplayPanel(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+    }
+    }
+
+    if (isGlass) {
+        GlassSurface(
+            modifier = modifier,
+            shape = ContinuousRoundedRectangle(38.dp),
+        ) {
+            panelContent()
+        }
+    } else {
+        Box(
+            modifier = modifier
+                .clip(shape)
+                .background(colors.surfaceContainerHigh.copy(alpha = 0.72f))
+                .border(1.dp, colors.outlineVariant.copy(alpha = 0.45f), shape),
+        ) {
+            panelContent()
         }
     }
 }
@@ -1000,10 +960,8 @@ private fun CalcKey(
 }
 
 /**
- * Glasmio (iOS 27 Liquid Glass) key: translucent glass capsule with a top
- * specular sheen, gradient stroke and soft shadow. Digits use frosted glass,
- * function keys a denser gray glass, operators and equals iOS calculator
- * orange glass. Pressed keys brighten and scale with the M3E spatial spring.
+ * Glasmio (iOS 27 Liquid Glass) key: real Glasmio GlassSurface with
+ * native refraction/blur/material, iOS calculator accent for operators.
  */
 @Composable
 private fun GlasmioCalcKey(
@@ -1013,34 +971,18 @@ private fun GlasmioCalcKey(
     onClick: () -> Unit,
 ) {
     val glass = LocalGlassColors.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-
-    val tint = when (key.kind) {
-        KeyKind.Digit -> if (glass.isDark) glass.container else Color.White.copy(alpha = 0.60f)
-        KeyKind.Function -> if (glass.isDark) {
-            glass.systemGray4.copy(alpha = 0.72f)
-        } else {
-            glass.systemGray5.copy(alpha = 0.78f)
-        }
-        KeyKind.Operator -> glass.calculatorOrange.copy(alpha = if (glass.isDark) 0.78f else 0.86f)
-        KeyKind.Equals -> glass.calculatorOrange.copy(alpha = 0.94f)
-    }
-    val contentColor = when (key.kind) {
-        KeyKind.Digit, KeyKind.Function -> glass.content
-        KeyKind.Operator, KeyKind.Equals -> Color.White
-    }
     val prominent = key.kind == KeyKind.Operator || key.kind == KeyKind.Equals
-
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.92f else 1f,
-        animationSpec = ExpressiveMotion.spatial(),
-        label = "glassKeyScale",
-    )
+    val navigationSurfaceColor = when (key.kind) {
+        KeyKind.Function -> if (glass.isDark) glass.systemGray4 else glass.systemGray5
+        KeyKind.Operator, KeyKind.Equals -> glass.calculatorOrange
+        KeyKind.Digit -> null
+    }
+    val material = when (key.kind) {
+        KeyKind.Function -> NavigationGlassMaterial.RegularSmall
+        else -> null
+    }
 
     BoxWithConstraints(modifier = modifier) {
-        val pillRadius = minOf(maxWidth, maxHeight) / 2
-        val shape = RoundedCornerShape(pillRadius)
         val baseSize = (maxHeight.value * 0.40f).coerceIn(15f, 32f)
         val labelSize = if (key.smallLabel) {
             (baseSize * 0.74f).coerceIn(13f, 22f)
@@ -1053,36 +995,22 @@ private fun GlasmioCalcKey(
             KeyKind.Operator, KeyKind.Equals -> FontWeight(590)
         }
 
-        Box(
+        GlassSurface(
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                }
-                .liquidGlass(
-                    shape = shape,
-                    tint = tint,
-                    colors = glass,
-                    pressed = pressed,
-                    prominent = prominent,
-                    elevation = if (prominent) 10.dp else 7.dp,
-                )
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = null,
-                    onClickLabel = key.description,
-                    onClick = {
-                        haptics.tick(strong = key.kind == KeyKind.Equals)
-                        onClick()
-                    },
-                )
                 .semantics { contentDescription = key.description },
-            contentAlignment = Alignment.Center,
+            shape = Capsule(),
+            emphasis = if (prominent) GlassEmphasis.Prominent else GlassEmphasis.Regular,
+            material = material,
+            navigationSurfaceColor = navigationSurfaceColor,
+            onClick = {
+                haptics.tick(strong = key.kind == KeyKind.Equals)
+                onClick()
+            },
         ) {
             Text(
                 text = key.label,
-                color = contentColor,
+                color = LocalContentColor.current,
                 fontSize = labelSize.sp,
                 fontWeight = labelWeight,
                 letterSpacing = (-0.4).sp,
@@ -1235,14 +1163,20 @@ private fun CalculatorPreview() {
 @Composable
 private fun CalculatorGlasmioPreview() {
     CalculatorTheme(themeMode = ThemeMode.LIGHT, style = InterfaceStyle.GLASMIO) {
-        CalculatorScreen(
-            state = CalculatorUiState(
-                expression = "sin(π÷2)+2²",
-                preview = "5",
-                history = "32÷8 =",
-                scientific = true,
-            ),
-            onAction = {},
+        GlasmioBackdropHost(
+            modifier = Modifier.fillMaxSize(),
+            sampledContent = { GlasmioWallpaper(LocalGlassColors.current) },
+            overlayContent = {
+                CalculatorScreen(
+                    state = CalculatorUiState(
+                        expression = "sin(π÷2)+2²",
+                        preview = "5",
+                        history = "32÷8 =",
+                        scientific = true,
+                    ),
+                    onAction = {},
+                )
+            },
         )
     }
 }

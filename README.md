@@ -7,13 +7,13 @@
 
 | Параметр | Значение |
 |---|---|
-| Язык | Kotlin 2.0.21 |
-| UI | Jetpack Compose (BOM 2025.12.01), Material 3 1.4.0, XML-лейаутов нет |
-| Дизайн | Monet (Material 3 Expressive + Dynamic Color) и Glasmio (iOS 27 Liquid Glass) |
+| Язык | Kotlin 2.4.21 |
+| UI | Jetpack Compose (BOM 2026.09.00), Material 3 1.4.0, XML-лейаутов нет |
+| Дизайн | Monet (Material 3 Expressive + Dynamic Color) и Glasmio (реальные компоненты Glasmio v0.1.7, Liquid Glass) |
 | Моушен | M3E-токены: spatial spring 0.8 / 380, effects 1.0 / 1600 |
-| Версия | 1.2.0-prerelease2 (versionCode 5) |
-| Gradle / AGP | 8.9 / 8.7.3 |
-| compileSdk / minSdk | 35 / 24 (Android 7.0+) |
+| Версия | 1.2.0-prerelease3 (versionCode 6) |
+| Gradle / AGP | 9.6.0 / 9.4.1 |
+| compileSdk / minSdk | 37.1 / 31 (Android 12+) |
 | Подпись | собственный release-ключ через GitHub Actions Secrets |
 | Сборка | GitHub Actions → готовый APK и GitHub Release |
 
@@ -120,7 +120,7 @@ native-calculator/
 
 ## Локальная сборка
 
-Нужны JDK 17 и Android SDK (проще всего — Android Studio).
+Нужны JDK 21 и Android SDK (проще всего — Android Studio).
 
 ```bash
 # из папки native-calculator

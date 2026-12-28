@@ -12,3 +12,9 @@
 -keepclassmembers class com.narezany.calculator.settings.SettingsViewModel {
     <init>(android.app.Application);
 }
+
+# Optional Glasmio icon/layout backends are excluded from this app (assets and
+# Gradle modules); the calculator does not call them, so silence R8's warnings.
+-dontwarn androidx.compose.material.icons.**
+-dontwarn com.nevoit.sfcompose.**
+-dontwarn sh.calvin.reorderable.**

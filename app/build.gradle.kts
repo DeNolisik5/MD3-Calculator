@@ -1,6 +1,5 @@
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
@@ -17,17 +16,24 @@ val hasReleaseSigning = !releaseKeystoreFile.isNullOrBlank() &&
     !releaseKeyAlias.isNullOrBlank() &&
     !releaseKeyPassword.isNullOrBlank()
 
+// Glasmio brings optional backend dependencies that this app never uses.
+// Removing them keeps the release APK small; R8 drops the unreferenced code.
+configurations.configureEach {
+    exclude(group = "androidx.compose.material", module = "material-icons-extended")
+    exclude(group = "io.github.nevodev", module = "sfcompose")
+    exclude(group = "sh.calvin.reorderable", module = "reorderable")
+}
+
 android {
     namespace = "com.narezany.calculator"
-    compileSdk = 35
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
 
     defaultConfig {
         applicationId = "com.narezany.calculator"
-        minSdk = 24
-        targetSdk = 35
-        versionCode = 5
-        versionName = "1.2.0-prerelease2"
-        vectorDrawables.useSupportLibrary = true
+        minSdk = 31
+        targetSdk = 37
+        versionCode = 6
+        versionName = "1.2.0-prerelease3"
     }
 
     signingConfigs {
@@ -64,21 +70,33 @@ android {
     }
 
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    kotlinOptions {
-        jvmTarget = "17"
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
     }
 
     buildFeatures {
         compose = true
     }
 
+    androidResources {
+        // glasmio-icons ships ~75 MB of SF Symbols assets; the calculator has its own
+        // Canvas glyphs, so skip them at asset-merge time instead of packaging them.
+        ignoreAssetsPatterns += listOf(
+            "!.svn", "!.git", "!.ds_store", "!*.scc", ".*", "<dir>_*",
+            "!CVS", "!thumbs.db", "!picasa.ini", "!*~",
+            "sfcompose", "*.sfc",
+        )
+    }
+
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            excludes += "assets/glasmio/sfcompose/**"
+        }
+        jniLibs {
+            // Only the unused liquid-menu morph widget loads this JNI library;
+            // the Kotlin fallback handles its absence gracefully.
+            excludes += "**/libglasmio_liquid_menu_sdf.so"
         }
     }
 
@@ -89,15 +107,14 @@ android {
 }
 
 dependencies {
-    // Compose 1.10 + Material 3 1.4.0: the first stable M3 Expressive release,
-    // which ships MotionScheme.expressive() and the M3 motion tokens.
-    val composeBom = platform("androidx.compose:compose-bom:2025.12.01")
+    // Compose BOM required by Glasmio 0.1.7 (Compose 1.12.1, Material 3 1.4.0).
+    val composeBom = platform("androidx.compose:compose-bom:2026.09.00")
     implementation(composeBom)
 
-    implementation("androidx.core:core-ktx:1.15.0")
-    implementation("androidx.activity:activity-compose:1.9.3")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+    implementation("androidx.core:core-ktx:1.20.0")
+    implementation("androidx.activity:activity-compose:1.13.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
 
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
@@ -105,6 +122,10 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.animation:animation")
     implementation("androidx.compose.material3:material3")
+
+    // Real Glasmio Liquid Glass components: surfaces, controls, lists, sheets.
+    implementation("io.github.neoruaa.glasmio:glasmio-ui:0.1.7")
+    implementation("io.github.neoruaa.glasmio:glasmio-preference:0.1.7")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 
