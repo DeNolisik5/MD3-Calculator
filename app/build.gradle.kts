@@ -25,8 +25,8 @@ android {
         applicationId = "com.narezany.calculator"
         minSdk = 24
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.2.0-prerelease"
+        versionCode = 5
+        versionName = "1.2.0-prerelease2"
         vectorDrawables.useSupportLibrary = true
     }
 

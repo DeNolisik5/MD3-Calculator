@@ -26,6 +26,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             val settings: SettingsViewModel = viewModel()
             val themeMode by settings.themeMode.collectAsStateWithLifecycle()
+            val interfaceStyle by settings.interfaceStyle.collectAsStateWithLifecycle()
+            val backgroundGradient by settings.backgroundGradient.collectAsStateWithLifecycle()
             val darkTheme = when (themeMode) {
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
                 ThemeMode.LIGHT -> false
@@ -44,10 +46,14 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            CalculatorTheme(themeMode = themeMode) {
+            CalculatorTheme(themeMode = themeMode, style = interfaceStyle) {
                 CalculatorRoute(
                     themeMode = themeMode,
+                    interfaceStyle = interfaceStyle,
+                    backgroundGradient = backgroundGradient,
                     onThemeModeChange = settings::setThemeMode,
+                    onInterfaceStyleChange = settings::setInterfaceStyle,
+                    onBackgroundGradientChange = settings::setBackgroundGradient,
                 )
             }
         }

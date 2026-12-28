@@ -75,7 +75,15 @@ import com.narezany.calculator.calc.CalculatorUiState
 import com.narezany.calculator.calc.CalculatorViewModel
 import com.narezany.calculator.ui.theme.CalculatorTheme
 import com.narezany.calculator.ui.theme.ExpressiveMotion
+import com.narezany.calculator.ui.theme.GlassColors
+import com.narezany.calculator.ui.theme.InterfaceStyle
+import com.narezany.calculator.ui.theme.LocalGlassColors
+import com.narezany.calculator.ui.theme.LocalInterfaceStyle
 import com.narezany.calculator.ui.theme.ThemeMode
+import com.narezany.calculator.ui.theme.calculatorOrange
+import com.narezany.calculator.ui.theme.liquidGlass
+import com.narezany.calculator.ui.theme.systemGray4
+import com.narezany.calculator.ui.theme.systemGray5
 
 /** Every user intent the keypad can produce. */
 sealed interface CalcAction {
@@ -98,7 +106,11 @@ sealed interface CalcAction {
 @Composable
 fun CalculatorRoute(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
+    interfaceStyle: InterfaceStyle = InterfaceStyle.MONET,
+    backgroundGradient: Boolean = true,
     onThemeModeChange: (ThemeMode) -> Unit = {},
+    onInterfaceStyleChange: (InterfaceStyle) -> Unit = {},
+    onBackgroundGradientChange: (Boolean) -> Unit = {},
     viewModel: CalculatorViewModel = viewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -124,13 +136,18 @@ fun CalculatorRoute(
                 CalcAction.ToggleScientific -> viewModel.onToggleScientific()
             }
         },
+        backgroundGradient = backgroundGradient,
         onOpenSettings = { settingsOpen = true },
     )
 
     if (settingsOpen) {
         SettingsDialog(
+            interfaceStyle = interfaceStyle,
             themeMode = themeMode,
+            backgroundGradient = backgroundGradient,
+            onInterfaceStyleChange = onInterfaceStyleChange,
             onThemeModeChange = onThemeModeChange,
+            onBackgroundGradientChange = onBackgroundGradientChange,
             onDismiss = { settingsOpen = false },
         )
     }
@@ -141,10 +158,13 @@ fun CalculatorScreen(
     state: CalculatorUiState,
     onAction: (CalcAction) -> Unit,
     modifier: Modifier = Modifier,
+    backgroundGradient: Boolean = true,
     onOpenSettings: () -> Unit = {},
 ) {
     val haptics = rememberCalculatorHaptics()
     val colors = MaterialTheme.colorScheme
+    val style = LocalInterfaceStyle.current
+    val glass = LocalGlassColors.current
 
     // One spatial spring drives every geometry change when the scientific
     // keypad appears or disappears (with the M3E overshoot), while the fade
@@ -160,42 +180,57 @@ fun CalculatorScreen(
         label = "scientificAlpha",
     )
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    0f to colors.surfaceContainerLowest,
-                    0.45f to colors.surface,
-                    1f to colors.surface,
+    Box(modifier = modifier.fillMaxSize()) {
+        if (style == InterfaceStyle.MONET) {
+            if (backgroundGradient) {
+                // Expressive ambient light: vertical gradient plus two soft
+                // colour clouds tinted by the dynamic (wallpaper based) palette.
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                0f to colors.surfaceContainerLowest,
+                                0.45f to colors.surface,
+                                1f to colors.surface,
+                            )
+                        )
+                ) {
+                    Box(
+                        Modifier
+                            .offset(x = (-120).dp, y = (-120).dp)
+                            .size(340.dp)
+                            .background(
+                                Brush.radialGradient(
+                                    listOf(colors.primary.copy(alpha = 0.30f), Color.Transparent)
+                                ),
+                                CircleShape,
+                            )
+                    )
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomEnd)
+                            .offset(x = 110.dp, y = 90.dp)
+                            .size(300.dp)
+                            .background(
+                                Brush.radialGradient(
+                                    listOf(colors.tertiary.copy(alpha = 0.22f), Color.Transparent)
+                                ),
+                                CircleShape,
+                            )
+                    )
+                }
+            } else {
+                // Gradient disabled in settings: plain, flat Monet surface.
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(colors.surface),
                 )
-            )
-    ) {
-        // Expressive ambient light: two soft colour clouds tinted by the
-        // dynamic (wallpaper based) palette.
-        Box(
-            Modifier
-                .offset(x = (-120).dp, y = (-120).dp)
-                .size(340.dp)
-                .background(
-                    Brush.radialGradient(
-                        listOf(colors.primary.copy(alpha = 0.30f), Color.Transparent)
-                    ),
-                    CircleShape,
-                )
-        )
-        Box(
-            Modifier
-                .align(Alignment.BottomEnd)
-                .offset(x = 110.dp, y = 90.dp)
-                .size(300.dp)
-                .background(
-                    Brush.radialGradient(
-                        listOf(colors.tertiary.copy(alpha = 0.22f), Color.Transparent)
-                    ),
-                    CircleShape,
-                )
-        )
+            }
+        } else {
+            GlasmioWallpaper(glass)
+        }
 
         BoxWithConstraints(
             modifier = Modifier
@@ -265,12 +300,83 @@ fun CalculatorScreen(
 }
 
 /**
- * Top-right connected button group: scientific mode toggle + settings.
+ * Glasmio wallpaper: soft iOS-style pastel gradient (light) or deep night
+ * gradient (dark) with blurred colour blooms that make the glass surfaces
+ * visibly refract a living background. Independent of the Monet gradient switch.
+ */
+@Composable
+private fun GlasmioWallpaper(glass: GlassColors) {
+    val isDark = glass.isDark
+    val base = if (isDark) {
+        Brush.verticalGradient(
+            0f to Color(0xFF0A0E1B),
+            0.42f to Color(0xFF151129),
+            0.78f to Color(0xFF160D1F),
+            1f to Color(0xFF07070D),
+        )
+    } else {
+        Brush.verticalGradient(
+            0f to Color(0xFFE7F1FF),
+            0.40f to Color(0xFFF1ECFF),
+            0.74f to Color(0xFFFFF0F5),
+            1f to Color(0xFFECF5FF),
+        )
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(base),
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            fun blob(fx: Float, fy: Float, radiusFraction: Float, color: Color, alpha: Float) {
+                val center = Offset(size.width * fx, size.height * fy)
+                val radius = size.minDimension * radiusFraction
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            color.copy(alpha = alpha),
+                            color.copy(alpha = alpha * 0.42f),
+                            Color.Transparent,
+                        ),
+                        center = center,
+                        radius = radius,
+                    ),
+                    radius = radius,
+                    center = center,
+                )
+            }
+            if (isDark) {
+                blob(0.08f, 0.10f, 0.92f, Color(0xFF2F6BFF), 0.46f)
+                blob(0.96f, 0.20f, 0.82f, Color(0xFF8B5CFF), 0.36f)
+                blob(0.12f, 0.72f, 0.88f, Color(0xFF00A8C6), 0.28f)
+                blob(0.92f, 0.90f, 0.92f, Color(0xFFFF4F8B), 0.28f)
+            } else {
+                blob(0.08f, 0.08f, 0.95f, Color(0xFF8EBEFF), 0.55f)
+                blob(0.95f, 0.18f, 0.85f, Color(0xFFD4B8FF), 0.46f)
+                blob(0.10f, 0.74f, 0.88f, Color(0xFF8FE3E0), 0.36f)
+                blob(0.92f, 0.90f, 0.95f, Color(0xFFFFB3C9), 0.42f)
+            }
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.White.copy(alpha = if (isDark) 0.05f else 0.28f),
+                        0.30f to Color.Transparent,
+                    )
+                ),
+        )
+    }
+}
+
+/**
+ * Top-right action group: scientific mode toggle + settings.
  *
- * MD3 connected group geometry: the outer corners are fully rounded (pill),
- * the corners facing the neighbour are only slightly rounded, and the two
- * buttons sit 2dp apart. The scientific button morphs its width when active
- * and both use M3E spatial/effects springs.
+ * Monet style: MD3 connected button group (pill outer corners, 9dp inner
+ * corners, 2dp gap). Glasmio style: separate Liquid Glass capsules (iOS 27
+ * toolbar actions). In both styles the scientific button morphs its width
+ * and both buttons use the M3E spatial/effects springs.
  */
 @Composable
 private fun TopBar(
@@ -282,6 +388,8 @@ private fun TopBar(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
+    val style = LocalInterfaceStyle.current
+    val glass = LocalGlassColors.current
     val outer = height / 2
     val inner = if (height < 44.dp) 8.dp else 9.dp
     val sciShape = RoundedCornerShape(
@@ -302,67 +410,189 @@ private fun TopBar(
         animationSpec = ExpressiveMotion.spatial(),
         label = "scientificButtonWidth",
     )
+    val sciLabel = if (scientific) "Выключить научный режим" else "Включить научный режим"
 
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.End,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ConnectedGroupButton(
-            shape = sciShape,
-            containerColor = if (scientific) colors.primary else colors.surfaceContainerHigh,
-            contentColor = if (scientific) colors.onPrimary else colors.onSurface,
-            onClickLabel = if (scientific) "Выключить научный режим" else "Включить научный режим",
-            haptics = haptics,
-            onClick = onToggleScientific,
-            modifier = Modifier
-                .height(height)
-                .width(sciWidth),
-        ) { contentColor ->
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                Text(
-                    text = "ƒx",
-                    color = contentColor,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontStyle = FontStyle.Italic,
-                    maxLines = 1,
-                )
-                AnimatedVisibility(
-                    visible = scientific,
-                    enter = fadeIn(),
-                    exit = fadeOut(),
-                ) {
+    if (style == InterfaceStyle.GLASMIO) {
+        Row(
+            modifier = modifier,
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            GlasmioTopButton(
+                width = sciWidth,
+                height = height,
+                active = scientific,
+                glass = glass,
+                onClickLabel = sciLabel,
+                haptics = haptics,
+                onClick = onToggleScientific,
+            ) { contentColor ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "Научный",
-                        modifier = Modifier.padding(start = 6.dp),
+                        text = "ƒx",
                         color = contentColor,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight(560),
+                        fontStyle = FontStyle.Italic,
+                        letterSpacing = (-0.2).sp,
                         maxLines = 1,
                     )
+                    AnimatedVisibility(
+                        visible = scientific,
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                    ) {
+                        Text(
+                            text = "Научный",
+                            modifier = Modifier.padding(start = 6.dp),
+                            color = contentColor,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight(510),
+                            letterSpacing = (-0.23).sp,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
+            GlasmioTopButton(
+                width = if (height < 44.dp) 42.dp else 46.dp,
+                height = height,
+                active = false,
+                glass = glass,
+                onClickLabel = "Настройки",
+                haptics = haptics,
+                onClick = onOpenSettings,
+            ) { contentColor ->
+                TuneIcon(color = contentColor, modifier = Modifier.size(21.dp))
+            }
         }
+    } else {
+        Row(
+            modifier = modifier,
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ConnectedGroupButton(
+                shape = sciShape,
+                containerColor = if (scientific) colors.primary else colors.surfaceContainerHigh,
+                contentColor = if (scientific) colors.onPrimary else colors.onSurface,
+                onClickLabel = sciLabel,
+                haptics = haptics,
+                onClick = onToggleScientific,
+                modifier = Modifier
+                    .height(height)
+                    .width(sciWidth),
+            ) { contentColor ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    Text(
+                        text = "ƒx",
+                        color = contentColor,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontStyle = FontStyle.Italic,
+                        maxLines = 1,
+                    )
+                    AnimatedVisibility(
+                        visible = scientific,
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                    ) {
+                        Text(
+                            text = "Научный",
+                            modifier = Modifier.padding(start = 6.dp),
+                            color = contentColor,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
 
-        Spacer(Modifier.width(2.dp))
+            Spacer(Modifier.width(2.dp))
 
-        ConnectedGroupButton(
-            shape = settingsShape,
-            containerColor = colors.surfaceContainerHigh,
-            contentColor = colors.onSurface,
-            onClickLabel = "Настройки",
-            haptics = haptics,
-            onClick = onOpenSettings,
-            modifier = Modifier
-                .height(height)
-                .width(if (height < 44.dp) 46.dp else 52.dp),
-        ) { contentColor ->
-            TuneIcon(color = contentColor, modifier = Modifier.size(22.dp))
+            ConnectedGroupButton(
+                shape = settingsShape,
+                containerColor = colors.surfaceContainerHigh,
+                contentColor = colors.onSurface,
+                onClickLabel = "Настройки",
+                haptics = haptics,
+                onClick = onOpenSettings,
+                modifier = Modifier
+                    .height(height)
+                    .width(if (height < 44.dp) 46.dp else 52.dp),
+            ) { contentColor ->
+                TuneIcon(color = contentColor, modifier = Modifier.size(22.dp))
+            }
         }
+    }
+}
+
+/** Glasmio Liquid Glass capsule button used in the top action group. */
+@Composable
+private fun GlasmioTopButton(
+    width: Dp,
+    height: Dp,
+    active: Boolean,
+    glass: GlassColors,
+    onClickLabel: String,
+    haptics: CalculatorHaptics,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable (Color) -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.90f else 1f,
+        animationSpec = ExpressiveMotion.spatial(),
+        label = "glassTopButtonScale",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (active) Color.White else glass.content,
+        animationSpec = ExpressiveMotion.effects(),
+        label = "glassTopButtonContent",
+    )
+    val tint by animateColorAsState(
+        targetValue = if (active) glass.prominentContainer else glass.container,
+        animationSpec = ExpressiveMotion.effects(),
+        label = "glassTopButtonTint",
+    )
+    val shape = CircleShape
+
+    Box(
+        modifier = modifier
+            .height(height)
+            .width(width)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .liquidGlass(
+                shape = shape,
+                tint = tint,
+                colors = glass,
+                pressed = pressed,
+                prominent = active,
+                elevation = 8.dp,
+            )
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClickLabel = onClickLabel,
+                role = Role.Button,
+                onClick = {
+                    haptics.tick()
+                    onClick()
+                },
+            )
+            .semantics { contentDescription = onClickLabel },
+        contentAlignment = Alignment.Center,
+    ) {
+        content(contentColor)
     }
 }
 
@@ -461,7 +691,9 @@ private fun DisplayPanel(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(34.dp)
+    val isGlass = LocalInterfaceStyle.current == InterfaceStyle.GLASMIO
+    val glass = LocalGlassColors.current
+    val shape = if (isGlass) RoundedCornerShape(38.dp) else RoundedCornerShape(34.dp)
     val scrollState = rememberScrollState()
 
     LaunchedEffect(state.expression) {
@@ -470,11 +702,31 @@ private fun DisplayPanel(
         scrollState.animateScrollTo(scrollState.maxValue)
     }
 
-    Column(
-        modifier = modifier
+    // Monet: translucent M3 surface. Glasmio: large Liquid Glass panel
+    // (38dp continuous corner, top specular sheen, gradient stroke, shadow).
+    val surfaceModifier = if (isGlass) {
+        Modifier.liquidGlass(
+            shape = shape,
+            tint = glass.container,
+            colors = glass,
+            elevation = 14.dp,
+        )
+    } else {
+        Modifier
             .clip(shape)
             .background(colors.surfaceContainerHigh.copy(alpha = 0.72f))
             .border(1.dp, colors.outlineVariant.copy(alpha = 0.45f), shape)
+    }
+
+    val contentColor = if (isGlass) glass.content else colors.onSurface
+    val mutedColor = if (isGlass) glass.secondaryContent else colors.onSurfaceVariant
+    val emptyColor = if (isGlass) glass.tertiaryContent else colors.onSurfaceVariant.copy(alpha = 0.45f)
+    val previewColor = if (isGlass) glass.accent else colors.primary
+    val errorColor = if (isGlass) glass.destructive else colors.error
+
+    Column(
+        modifier = modifier
+            .then(surfaceModifier)
             .padding(horizontal = if (compact) 16.dp else 22.dp, vertical = if (compact) 10.dp else 18.dp),
         verticalArrangement = Arrangement.Bottom,
         horizontalAlignment = Alignment.End,
@@ -486,8 +738,12 @@ private fun DisplayPanel(
         ) {
             Text(
                 text = state.history,
-                style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp, fontWeight = FontWeight.Medium),
-                color = colors.onSurfaceVariant,
+                style = if (isGlass) {
+                    MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp)
+                } else {
+                    MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp, fontWeight = FontWeight.Medium)
+                },
+                color = mutedColor,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -497,10 +753,10 @@ private fun DisplayPanel(
 
         val display = state.expression.ifBlank { "0" }
         val baseSize = when {
-            display.length <= 9 -> 54f
-            display.length <= 12 -> 46f
-            display.length <= 16 -> 38f
-            display.length <= 22 -> 30f
+            display.length <= 9 -> if (isGlass) 60f else 54f
+            display.length <= 12 -> if (isGlass) 50f else 46f
+            display.length <= 16 -> if (isGlass) 40f else 38f
+            display.length <= 22 -> if (isGlass) 31f else 30f
             else -> 24f
         }
         val targetSize = if (compact) baseSize * 0.7f else baseSize
@@ -509,6 +765,15 @@ private fun DisplayPanel(
             animationSpec = ExpressiveMotion.spatial<Float>(),
             label = "displayFontSize",
         )
+        val displayStyle = if (isGlass) {
+            MaterialTheme.typography.displayLarge.copy(
+                fontSize = fontSize.sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = (-1.8).sp,
+            )
+        } else {
+            MaterialTheme.typography.displayLarge.copy(fontSize = fontSize.sp)
+        }
 
         Row(
             modifier = Modifier
@@ -518,12 +783,8 @@ private fun DisplayPanel(
         ) {
             Text(
                 text = display,
-                style = MaterialTheme.typography.displayLarge.copy(fontSize = fontSize.sp),
-                color = if (state.expression.isBlank()) {
-                    colors.onSurfaceVariant.copy(alpha = 0.45f)
-                } else {
-                    colors.onSurface
-                },
+                style = displayStyle,
+                color = if (state.expression.isBlank()) emptyColor else contentColor,
                 maxLines = 1,
                 softWrap = false,
             )
@@ -536,8 +797,16 @@ private fun DisplayPanel(
         ) {
             Text(
                 text = "= ${state.preview}",
-                style = MaterialTheme.typography.headlineMedium,
-                color = colors.primary,
+                style = if (isGlass) {
+                    MaterialTheme.typography.headlineMedium.copy(
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight(590),
+                        letterSpacing = (-0.4).sp,
+                    )
+                } else {
+                    MaterialTheme.typography.headlineMedium
+                },
+                color = previewColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -551,7 +820,7 @@ private fun DisplayPanel(
             Text(
                 text = state.error.orEmpty(),
                 style = MaterialTheme.typography.titleLarge.copy(fontSize = 16.sp),
-                color = colors.error,
+                color = errorColor,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -717,8 +986,114 @@ private fun Keypad(
     }
 }
 
+@Composable
+private fun CalcKey(
+    key: KeySpec,
+    haptics: CalculatorHaptics,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    when (LocalInterfaceStyle.current) {
+        InterfaceStyle.MONET -> MonetCalcKey(key, haptics, modifier, onClick)
+        InterfaceStyle.GLASMIO -> GlasmioCalcKey(key, haptics, modifier, onClick)
+    }
+}
+
 /**
- * M3 Expressive key.
+ * Glasmio (iOS 27 Liquid Glass) key: translucent glass capsule with a top
+ * specular sheen, gradient stroke and soft shadow. Digits use frosted glass,
+ * function keys a denser gray glass, operators and equals iOS calculator
+ * orange glass. Pressed keys brighten and scale with the M3E spatial spring.
+ */
+@Composable
+private fun GlasmioCalcKey(
+    key: KeySpec,
+    haptics: CalculatorHaptics,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val glass = LocalGlassColors.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+
+    val tint = when (key.kind) {
+        KeyKind.Digit -> if (glass.isDark) glass.container else Color.White.copy(alpha = 0.60f)
+        KeyKind.Function -> if (glass.isDark) {
+            glass.systemGray4.copy(alpha = 0.72f)
+        } else {
+            glass.systemGray5.copy(alpha = 0.78f)
+        }
+        KeyKind.Operator -> glass.calculatorOrange.copy(alpha = if (glass.isDark) 0.78f else 0.86f)
+        KeyKind.Equals -> glass.calculatorOrange.copy(alpha = 0.94f)
+    }
+    val contentColor = when (key.kind) {
+        KeyKind.Digit, KeyKind.Function -> glass.content
+        KeyKind.Operator, KeyKind.Equals -> Color.White
+    }
+    val prominent = key.kind == KeyKind.Operator || key.kind == KeyKind.Equals
+
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.92f else 1f,
+        animationSpec = ExpressiveMotion.spatial(),
+        label = "glassKeyScale",
+    )
+
+    BoxWithConstraints(modifier = modifier) {
+        val pillRadius = minOf(maxWidth, maxHeight) / 2
+        val shape = RoundedCornerShape(pillRadius)
+        val baseSize = (maxHeight.value * 0.40f).coerceIn(15f, 32f)
+        val labelSize = if (key.smallLabel) {
+            (baseSize * 0.74f).coerceIn(13f, 22f)
+        } else {
+            baseSize
+        }
+        val labelWeight = when (key.kind) {
+            KeyKind.Digit -> FontWeight(500)
+            KeyKind.Function -> FontWeight(510)
+            KeyKind.Operator, KeyKind.Equals -> FontWeight(590)
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .liquidGlass(
+                    shape = shape,
+                    tint = tint,
+                    colors = glass,
+                    pressed = pressed,
+                    prominent = prominent,
+                    elevation = if (prominent) 10.dp else 7.dp,
+                )
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClickLabel = key.description,
+                    onClick = {
+                        haptics.tick(strong = key.kind == KeyKind.Equals)
+                        onClick()
+                    },
+                )
+                .semantics { contentDescription = key.description },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = key.label,
+                color = contentColor,
+                fontSize = labelSize.sp,
+                fontWeight = labelWeight,
+                letterSpacing = (-0.4).sp,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/**
+ * M3 Expressive key (Monet style).
  *
  * Geometry (corner radius, scale, elevation) is driven by the M3E spatial
  * spring — `ExpressiveMotion.spatial()`, i.e. the expressive default
@@ -732,7 +1107,7 @@ private fun Keypad(
  * `clip`, so background, border and ripple all follow it.
  */
 @Composable
-private fun CalcKey(
+private fun MonetCalcKey(
     key: KeySpec,
     haptics: CalculatorHaptics,
     modifier: Modifier = Modifier,
@@ -844,6 +1219,22 @@ private fun CalcKey(
 @Composable
 private fun CalculatorPreview() {
     CalculatorTheme(themeMode = ThemeMode.DARK) {
+        CalculatorScreen(
+            state = CalculatorUiState(
+                expression = "sin(π÷2)+2²",
+                preview = "5",
+                history = "32÷8 =",
+                scientific = true,
+            ),
+            onAction = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 400, heightDp = 860)
+@Composable
+private fun CalculatorGlasmioPreview() {
+    CalculatorTheme(themeMode = ThemeMode.LIGHT, style = InterfaceStyle.GLASMIO) {
         CalculatorScreen(
             state = CalculatorUiState(
                 expression = "sin(π÷2)+2²",

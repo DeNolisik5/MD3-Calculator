@@ -9,6 +9,9 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
@@ -65,7 +68,7 @@ private val CalculatorShapes = Shapes(
     extraLarge = RoundedCornerShape(40.dp),
 )
 
-/** User selectable appearance, stored in SharedPreferences by SettingsViewModel. */
+/** User selectable light/dark appearance, stored in SharedPreferences by SettingsViewModel. */
 enum class ThemeMode(val label: String) {
     SYSTEM("Системная"),
     LIGHT("Светлая"),
@@ -73,13 +76,27 @@ enum class ThemeMode(val label: String) {
 }
 
 /**
+ * Whole-interface visual style:
+ * - [MONET] — Material 3 Expressive with Material You dynamic colour;
+ * - [GLASMIO] — iOS 27 Liquid Glass look recreated natively (Glasmio tokens).
+ */
+enum class InterfaceStyle(val label: String, val subtitle: String) {
+    MONET("Monet", "Material 3 Expressive"),
+    GLASMIO("Glasmio", "iOS 27 Liquid Glass"),
+}
+
+val LocalInterfaceStyle = staticCompositionLocalOf { InterfaceStyle.MONET }
+
+/**
  * @param themeMode system / light / dark, chosen in the settings dialog.
+ * @param style whole-interface style: Monet (Material 3 Expressive) or Glasmio (Liquid Glass).
  * @param dynamicColor when true (default) the palette is derived from the
- * user's wallpaper on Android 12+, i.e. Material You.
+ * user's wallpaper on Android 12+, i.e. Material You (Monet style only).
  */
 @Composable
 fun CalculatorTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
+    style: InterfaceStyle = InterfaceStyle.MONET,
     dynamicColor: Boolean = true,
     content: @Composable () -> Unit,
 ) {
@@ -90,19 +107,30 @@ fun CalculatorTheme(
     }
     val context = LocalContext.current
     val colorScheme = when {
+        style == InterfaceStyle.GLASMIO -> glasmioColorScheme(darkTheme)
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
 
         darkTheme -> DarkColors
         else -> LightColors
     }
+    val glassColors = remember(darkTheme, style) {
+        defaultGlassColors(darkTheme, colorScheme.primary)
+    }
+    val typography = if (style == InterfaceStyle.GLASMIO) GlasmioTypography else CalculatorTypography
+    val shapes = if (style == InterfaceStyle.GLASMIO) GlasmioShapes else CalculatorShapes
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = CalculatorTypography,
-        shapes = CalculatorShapes,
-        content = content,
-    )
+    CompositionLocalProvider(
+        LocalInterfaceStyle provides style,
+        LocalGlassColors provides glassColors,
+    ) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = typography,
+            shapes = shapes,
+            content = content,
+        )
+    }
 }
 
 @Composable

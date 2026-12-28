@@ -9,9 +9,9 @@
 |---|---|
 | Язык | Kotlin 2.0.21 |
 | UI | Jetpack Compose (BOM 2025.12.01), Material 3 1.4.0, XML-лейаутов нет |
-| Дизайн | Material 3 Expressive + Dynamic Color (Material You / обои) |
+| Дизайн | Monet (Material 3 Expressive + Dynamic Color) и Glasmio (iOS 27 Liquid Glass) |
 | Моушен | M3E-токены: spatial spring 0.8 / 380, effects 1.0 / 1600 |
-| Версия | 1.2.0-prerelease (versionCode 4) |
+| Версия | 1.2.0-prerelease2 (versionCode 5) |
 | Gradle / AGP | 8.9 / 8.7.3 |
 | compileSdk / minSdk | 35 / 24 (Android 7.0+) |
 | Подпись | собственный release-ключ через GitHub Actions Secrets |
@@ -37,8 +37,20 @@
 - **Верхняя группа кнопок** справа: научный режим + настройки. Внешние углы
   полностью скруглены, внутренние — меньше (MD3 connected button group),
   между кнопками 2dp. Кнопка научного режима морфит ширину и цвет.
+- **Стиль интерфейса в настройках**: **Monet** (Material 3 Expressive,
+  Dynamic Color на Android 12+) и **Glasmio** — нативная реализация iOS 27
+  Liquid Glass по токенам Glasmio v0.1.7 (без внешних зависимостей).
+- **Glasmio**: iOS-палитра light/dark, типографика SF Pro с iOS-трекингом,
+  стеклянные панели с верхним бликом, градиентной обводкой и мягкой тенью,
+  отдельные стеклянные капсулы верхних кнопок, оранжевые клавиши
+  операторов, iOS-обои с цветными пятнами, iOS-шторка настроек с
+  сегментированными переключателями и зелёным тумблером.
 - **Настройки темы**: системная / светлая / тёмная, применяется сразу и
-  сохраняется в `SharedPreferences`. Dynamic Color на Android 12+ сохранён.
+  сохраняется в `SharedPreferences`.
+- **Градиент фона в теме Monet**: переключатель в настройках включает и
+  выключает вертикальный градиент и цветные пятна (выключенный — ровный
+  фон). Выбор сохраняется; в Glasmio переключатель неактивен, там всегда
+  фирменные iOS-обои.
 - Haptic feedback на каждое нажатие: key-tick + `EFFECT_TICK`; для «=» —
   `EFFECT_CLICK`.
 - Клавиши в духе M3 Expressive: в покое — таблетка, при нажатии радиус
@@ -51,17 +63,21 @@
   мягко проявляются (effects); дисплей и клавиатура делят высоту плавно.
 - Адаптивная вёрстка: портрет — колонка, ландшафт — компактный режим.
 
-## Что нового в 1.2.0-prerelease
+## Что нового в 1.2.0-prerelease2
 
-- Научный режим с морфингом раскладки и набором научных функций.
-- Связанная группа кнопок сверху справа (научный режим + настройки).
-- Диалог настроек с переключением системной / светлой / тёмной темы.
-- Реальная release-подпись: отдельный keystore в GitHub Actions Secrets,
-  R8 + shrinkResources, проверка подписи в CI, автопубликация релиза по тегу.
+- Переключаемый стиль всего интерфейса: **Monet** и **Glasmio**
+  (iOS 27 Liquid Glass) — выбор в настройках, применяется сразу.
+- Glasmio: стеклянные панели, клавиши и капсулы кнопок, iOS-палитра и
+  типографика, iOS-обои, iOS-шторка настроек с сегментированными
+  переключателями и зелёным тумблером.
+- Переключатель **«Градиент фона»** для темы Monet: включить/выключить
+  градиент и цветные пятна фона.
 - Подробности — в [CHANGELOG.md](CHANGELOG.md).
 
 ## Прошлые версии
 
+- **1.2.0-prerelease** — научный режим (ƒx), связанная группа верхних
+  кнопок, выбор темы, реальная release-подпись и автопубликация APK.
 - **1.1.1** — убран верхний заголовок, в релиз идёт оптимизированный APK.
 - **1.1.0** — M3E-моушен клавиш (морфинг радиуса, spatial/effects спринги).
 - **1.0.0** — первый релиз.
@@ -84,12 +100,12 @@ native-calculator/
 │       │   │   │   ├── CalculatorEngine.kt     # парсер и математика
 │       │   │   │   └── CalculatorViewModel.kt  # StateFlow + SavedStateHandle
 │       │   │   ├── settings/
-│       │   │   │   └── SettingsViewModel.kt    # SharedPreferences (тема)
+│       │   │   │   └── SettingsViewModel.kt    # SharedPreferences (стиль, тема, градиент)
 │       │   │   └── ui/
-│       │   │       ├── CalculatorScreen.kt     # дисплей, клавиатура, верхняя группа
-│       │   │       ├── SettingsDialog.kt       # диалог настроек
+│       │   │       ├── CalculatorScreen.kt     # дисплей, клавиатура, верхняя группа (Monet + Glasmio)
+│       │   │       ├── SettingsDialog.kt       # настройки: Monet-диалог и iOS-шторка Glasmio
 │       │   │       ├── Haptics.kt
-│       │   │       └── theme/                  # Color.kt, Theme.kt, Type.kt, Motion.kt
+│       │   │       └── theme/                  # Color, Theme, Type, Motion, GlasmioStyle
 │       │   └── res/                            # строки, темы, adaptive-иконки
 │       └── test/java/com/narezany/calculator/CalculatorEngineTest.kt
 ├── docs/icon-512.png
@@ -125,11 +141,12 @@ chmod +x gradlew
 
 Готовый APK лежит в релизах:
 <https://github.com/DeNolisik5/MD3-Calculator/releases> — у релиза
-`v1.2.0-prerelease` прикреплён `MD3-Calculator-1.2.0-prerelease.apk`
+`v1.2.0-prerelease2` прикреплён `MD3-Calculator-1.2.0-prerelease2.apk`
 (release, R8, подписан настоящим release-ключом).
 
-> **Важно:** подпись 1.2.0 отличается от 1.1.1 (там был debug-ключ). Перед
-> установкой удалите старую версию приложения, иначе Android не даст обновить.
+> **Обновление:** 1.2.0-prerelease2 подписан тем же release-ключом, что и
+> 1.2.0-prerelease, поэтому ставится поверх без удаления. Если у вас ещё
+> 1.1.1 (там была debug-подпись) — сначала удалите старое приложение.
 
 Либо соберите сами через Actions:
 
@@ -153,7 +170,7 @@ chmod +x gradlew
   `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`.
 - Workflow декодирует ключ во временный файл раннера, после сборки проверяет
   сертификат через `apksigner verify --print-certs` и удаляет временный файл.
-- При пуше тега вида `v1.2.0-prerelease` job `release` скачивает release APK,
+- При пуше тега вида `v1.2.0-prerelease2` job `release` скачивает release APK,
   переименовывает его в `MD3-Calculator-<версия>.apk` и создаёт GitHub Release
   (теги с `-` помечаются как prerelease).
 
@@ -176,7 +193,10 @@ python3 tools/make_icon.py
 ## Примечания
 
 - Dynamic Color работает на Android 12+; ниже — фирменная фиолетово-розовая
-  тема. Выбор светлой/тёмной темы применяется к обеим палитрам.
+  тема. Выбор светлой/тёмной темы применяется к обеим палитрам и к обоим
+  стилям. Стиль Glasmio всегда использует собственную iOS-палитру и обои
+  (не зависит от обоев устройства); стиль Monet — Dynamic Color и
+  переключатель «Градиент фона».
 - Приложение не требует интернета и не собирает данных.
 - Единственное разрешение — `VIBRATE` (виброотклик).
 
