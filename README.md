@@ -11,9 +11,9 @@
 | UI | Jetpack Compose (BOM 2026.09.00), Material 3 1.4.0, XML-лейаутов нет |
 | Дизайн | Monet (Material 3 Expressive + Dynamic Color) и Glasmio (реальные компоненты Glasmio v0.1.7, Liquid Glass) |
 | Моушен | M3E-токены: spatial spring 0.8 / 380, effects 1.0 / 1600 |
-| Версия | 1.2.0-prerelease3 (versionCode 6) |
+| Версия | 1.2.0-prerelease4 (versionCode 7) |
 | Gradle / AGP | 9.6.0 / 9.4.1 |
-| compileSdk / minSdk | 37.1 / 31 (Android 12+) |
+| compileSdk / minSdk | 37.1 / 24 (Android 7.0+; выбор Glasmio/Monet доступен на Android 12+) |
 | Подпись | собственный release-ключ через GitHub Actions Secrets |
 | Сборка | GitHub Actions → готовый APK и GitHub Release |
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0-prerelease4
+
+- Исправлен баг ввода: после каждой цифры ошибочно вставлялся знак умножения (сломанный implicit-multiply для цифр).
+- Фон Glasmio в тёмной теме сделан OLED-чёрным (чистый чёрный с лёгкими бликами для глубины стекла).
+- Возвращена поддержка Android 7.0+ (minSdk 24). На Android < 12 стиль Glasmio недоступен (библиотека Liquid Glass требует API 31+), выбор интерфейса скрыт, используется Monet.
+
 ## 1.2.0-prerelease3
 
 - Glasmio-стиль переведён на реальные компоненты Glasmio v0.1.7 (`io.github.neoruaa.glasmio:glasmio-ui`/`glasmio-preference`) вместо самописной имитации: `GlassSurface` с нативной Liquid Glass-рефракцией/материалами, `GlasmioBackdropHost`, `GlasmioIconButton`, `GlasmioBottomSheet`, `GlasmioSheetTopToolbar`, `GlasmioSegmentedControl`, `GlasmioSwitchPreference`, сгруппированные списки/карточки.

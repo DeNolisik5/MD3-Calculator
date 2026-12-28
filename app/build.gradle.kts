@@ -30,10 +30,10 @@ android {
 
     defaultConfig {
         applicationId = "com.narezany.calculator"
-        minSdk = 31
+        minSdk = 24
         targetSdk = 37
-        versionCode = 6
-        versionName = "1.2.0-prerelease3"
+        versionCode = 7
+        versionName = "1.2.0-prerelease4"
     }
 
     signingConfigs {

@@ -122,7 +122,9 @@ fun CalculatorRoute(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
-    val style = LocalInterfaceStyle.current
+    val style = if (LocalInterfaceStyle.current == InterfaceStyle.GLASMIO &&
+        android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+    ) InterfaceStyle.GLASMIO else InterfaceStyle.MONET
 
     val content: @Composable () -> Unit = {
         CalculatorScreen(
@@ -162,12 +164,8 @@ fun CalculatorRoute(
         }
     }
 
-    if (style == InterfaceStyle.GLASMIO) {
-        GlasmioBackdropHost(
-            modifier = Modifier.fillMaxSize(),
-            sampledContent = { GlasmioWallpaper(LocalGlassColors.current) },
-            overlayContent = { content() },
-        )
+    if (style == InterfaceStyle.GLASMIO && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+        GlasmioCalculatorHost(content = content)
     } else {
         content()
     }
@@ -318,6 +316,18 @@ fun CalculatorScreen(
     }
 }
 
+@Composable
+private fun glasmioColors(): GlasmioGlassColors = LocalGlassColors.current
+
+@Composable
+private fun GlasmioCalculatorHost(content: @Composable () -> Unit) {
+    GlasmioBackdropHost(
+        modifier = Modifier.fillMaxSize(),
+        sampledContent = { GlasmioWallpaper(LocalGlassColors.current) },
+        overlayContent = { content() },
+    )
+}
+
 /**
  * Glasmio wallpaper: soft iOS-style pastel gradient (light) or deep night
  * gradient (dark) with blurred colour blooms that make the glass surfaces
@@ -328,10 +338,8 @@ private fun GlasmioWallpaper(glass: GlasmioGlassColors) {
     val isDark = glass.isDark
     val base = if (isDark) {
         Brush.verticalGradient(
-            0f to Color(0xFF0A0E1B),
-            0.42f to Color(0xFF151129),
-            0.78f to Color(0xFF160D1F),
-            1f to Color(0xFF07070D),
+            0f to Color.Black,
+            1f to Color.Black,
         )
     } else {
         Brush.verticalGradient(
@@ -365,10 +373,11 @@ private fun GlasmioWallpaper(glass: GlasmioGlassColors) {
                 )
             }
             if (isDark) {
-                blob(0.08f, 0.10f, 0.92f, Color(0xFF2F6BFF), 0.46f)
-                blob(0.96f, 0.20f, 0.82f, Color(0xFF8B5CFF), 0.36f)
-                blob(0.12f, 0.72f, 0.88f, Color(0xFF00A8C6), 0.28f)
-                blob(0.92f, 0.90f, 0.92f, Color(0xFFFF4F8B), 0.28f)
+                // Subtle blooms on OLED black so glass refraction still has depth.
+                blob(0.10f, 0.12f, 0.80f, Color(0xFF1E4FAF), 0.18f)
+                blob(0.92f, 0.22f, 0.72f, Color(0xFF5A3A9A), 0.14f)
+                blob(0.16f, 0.78f, 0.78f, Color(0xFF0A6A7A), 0.12f)
+                blob(0.90f, 0.88f, 0.82f, Color(0xFF8A2A52), 0.12f)
             } else {
                 blob(0.08f, 0.08f, 0.95f, Color(0xFF8EBEFF), 0.55f)
                 blob(0.95f, 0.18f, 0.85f, Color(0xFFD4B8FF), 0.46f)
@@ -376,16 +385,18 @@ private fun GlasmioWallpaper(glass: GlasmioGlassColors) {
                 blob(0.92f, 0.90f, 0.95f, Color(0xFFFFB3C9), 0.42f)
             }
         }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0f to Color.White.copy(alpha = if (isDark) 0.05f else 0.28f),
-                        0.30f to Color.Transparent,
-                    )
-                ),
-        )
+        if (!isDark) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.White.copy(alpha = 0.28f),
+                            0.30f to Color.Transparent,
+                        )
+                    ),
+            )
+        }
     }
 }
 
@@ -407,8 +418,9 @@ private fun TopBar(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    val style = LocalInterfaceStyle.current
-    val glass = LocalGlassColors.current
+    val style = if (LocalInterfaceStyle.current == InterfaceStyle.GLASMIO &&
+        android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+    ) InterfaceStyle.GLASMIO else InterfaceStyle.MONET
     val outer = height / 2
     val inner = if (height < 44.dp) 8.dp else 9.dp
     val sciShape = RoundedCornerShape(
@@ -647,8 +659,8 @@ private fun DisplayPanel(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    val isGlass = LocalInterfaceStyle.current == InterfaceStyle.GLASMIO
-    val glass = LocalGlassColors.current
+    val isGlass = LocalInterfaceStyle.current == InterfaceStyle.GLASMIO && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+    val glass = if (isGlass) glasmioColors() else null
     val shape = if (isGlass) ContinuousRoundedRectangle(38.dp) else RoundedCornerShape(34.dp)
     val scrollState = rememberScrollState()
 
@@ -658,11 +670,11 @@ private fun DisplayPanel(
         scrollState.animateScrollTo(scrollState.maxValue)
     }
 
-    val contentColor = if (isGlass) glass.content else colors.onSurface
-    val mutedColor = if (isGlass) glass.secondaryContent else colors.onSurfaceVariant
-    val emptyColor = if (isGlass) glass.tertiaryContent else colors.onSurfaceVariant.copy(alpha = 0.45f)
-    val previewColor = if (isGlass) glass.accent else colors.primary
-    val errorColor = if (isGlass) glass.destructive else colors.error
+    val contentColor = if (isGlass) glass!!.content else colors.onSurface
+    val mutedColor = if (isGlass) glass!!.secondaryContent else colors.onSurfaceVariant
+    val emptyColor = if (isGlass) glass!!.tertiaryContent else colors.onSurfaceVariant.copy(alpha = 0.45f)
+    val previewColor = if (isGlass) glass!!.accent else colors.primary
+    val errorColor = if (isGlass) glass!!.destructive else colors.error
 
     val panelContent: @Composable () -> Unit = {
     Column(
@@ -953,9 +965,12 @@ private fun CalcKey(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    when (LocalInterfaceStyle.current) {
-        InterfaceStyle.MONET -> MonetCalcKey(key, haptics, modifier, onClick)
-        InterfaceStyle.GLASMIO -> GlasmioCalcKey(key, haptics, modifier, onClick)
+    val useGlasmio = LocalInterfaceStyle.current == InterfaceStyle.GLASMIO &&
+        android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+    if (useGlasmio) {
+        GlasmioCalcKey(key, haptics, modifier, onClick)
+    } else {
+        MonetCalcKey(key, haptics, modifier, onClick)
     }
 }
 

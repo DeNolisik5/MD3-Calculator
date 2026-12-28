@@ -1,8 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Only used for the predefined haptic tick on key press. -->
     <uses-permission android:name="android.permission.VIBRATE" />
+
+    <!-- Glasmio requires API 31+, but the app keeps minSdk 24 (Monet-only on older Android). -->
+    <uses-sdk tools:overrideLibrary="io.github.neoruaa.glasmio.core,io.github.neoruaa.glasmio.glass,io.github.neoruaa.glasmio.icons,io.github.neoruaa.glasmio.ui,io.github.neoruaa.glasmio.preference" />
 
     <application
         android:allowBackup="true"

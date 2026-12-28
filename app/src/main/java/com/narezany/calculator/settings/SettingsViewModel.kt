@@ -2,6 +2,7 @@ package com.narezany.calculator.settings
 
 import android.app.Application
 import android.content.Context
+import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import com.narezany.calculator.ui.theme.InterfaceStyle
 import com.narezany.calculator.ui.theme.ThemeMode
@@ -36,9 +37,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setInterfaceStyle(style: InterfaceStyle) {
-        if (_interfaceStyle.value == style) return
-        _interfaceStyle.value = style
-        prefs.edit().putString(KEY_INTERFACE_STYLE, style.storageValue()).apply()
+        val resolved = if (!supportsGlasmioStyle) InterfaceStyle.MONET else style
+        if (_interfaceStyle.value == resolved) return
+        _interfaceStyle.value = resolved
+        prefs.edit().putString(KEY_INTERFACE_STYLE, resolved.storageValue()).apply()
     }
 
     fun setBackgroundGradient(enabled: Boolean) {
@@ -53,6 +55,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     private fun readInterfaceStyle(): InterfaceStyle {
+        if (!supportsGlasmioStyle) return InterfaceStyle.MONET
         val raw = prefs.getString(KEY_INTERFACE_STYLE, null) ?: return InterfaceStyle.MONET
         return InterfaceStyle.entries.firstOrNull { it.storageValue() == raw } ?: InterfaceStyle.MONET
     }
@@ -71,6 +74,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     companion object {
+        /** Glasmio Liquid Glass library requires API 31+. */
+        val supportsGlasmioStyle: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
         private const val PREFS_NAME = "calculator_settings"
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_INTERFACE_STYLE = "interface_style"

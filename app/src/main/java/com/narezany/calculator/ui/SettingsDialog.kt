@@ -1,5 +1,6 @@
 package com.narezany.calculator.ui
 
+import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -58,6 +59,8 @@ import io.github.neoruaa.glasmio.ui.GlasmioSheetCardList
 import io.github.neoruaa.glasmio.ui.GlasmioSheetTopToolbar
 import io.github.neoruaa.glasmio.ui.LocalGlasmioSheetContentPadding
 
+private val supportsGlasmioStyle: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
 /**
  * Settings sheet:
  * - interface style: Monet (Material 3 Expressive) / Glasmio (iOS Liquid Glass);
@@ -66,6 +69,7 @@ import io.github.neoruaa.glasmio.ui.LocalGlasmioSheetContentPadding
  *
  * The sheet itself follows the selected style, so switching to Glasmio turns
  * the dialog into an iOS grouped sheet with segmented controls and switches.
+ * On Android < 12 (API 31) only Monet is available.
  */
 @Composable
 fun SettingsDialog(
@@ -78,16 +82,28 @@ fun SettingsDialog(
     onDismiss: () -> Unit,
 ) {
     when (interfaceStyle) {
+        InterfaceStyle.GLASMIO -> if (supportsGlasmioStyle) {
+            GlasmioSettingsDialog(
+                interfaceStyle = interfaceStyle,
+                themeMode = themeMode,
+                backgroundGradient = backgroundGradient,
+                onInterfaceStyleChange = onInterfaceStyleChange,
+                onThemeModeChange = onThemeModeChange,
+                onBackgroundGradientChange = onBackgroundGradientChange,
+                onDismiss = onDismiss,
+            )
+        } else {
+            MonetSettingsDialog(
+                interfaceStyle = interfaceStyle,
+                themeMode = themeMode,
+                backgroundGradient = backgroundGradient,
+                onInterfaceStyleChange = onInterfaceStyleChange,
+                onThemeModeChange = onThemeModeChange,
+                onBackgroundGradientChange = onBackgroundGradientChange,
+                onDismiss = onDismiss,
+            )
+        }
         InterfaceStyle.MONET -> MonetSettingsDialog(
-            interfaceStyle = interfaceStyle,
-            themeMode = themeMode,
-            backgroundGradient = backgroundGradient,
-            onInterfaceStyleChange = onInterfaceStyleChange,
-            onThemeModeChange = onThemeModeChange,
-            onBackgroundGradientChange = onBackgroundGradientChange,
-            onDismiss = onDismiss,
-        )
-        InterfaceStyle.GLASMIO -> GlasmioSettingsDialog(
             interfaceStyle = interfaceStyle,
             themeMode = themeMode,
             backgroundGradient = backgroundGradient,
@@ -152,20 +168,22 @@ private fun MonetSettingsDialog(
                         color = colors.onSurface,
                     )
                     Spacer(Modifier.height(14.dp))
-                    SettingsLabel("Стиль интерфейса")
-                    Spacer(Modifier.height(10.dp))
-                    InterfaceStyle.entries.forEachIndexed { index, item ->
-                        StyleOptionRow(
-                            style = item,
-                            selected = item == interfaceStyle,
-                            onClick = { onInterfaceStyleChange(item) },
-                        )
-                        if (index != InterfaceStyle.entries.lastIndex) {
-                            Spacer(Modifier.height(8.dp))
+                    if (supportsGlasmioStyle) {
+                        SettingsLabel("Стиль интерфейса")
+                        Spacer(Modifier.height(10.dp))
+                        InterfaceStyle.entries.forEachIndexed { index, item ->
+                            StyleOptionRow(
+                                style = item,
+                                selected = item == interfaceStyle,
+                                onClick = { onInterfaceStyleChange(item) },
+                            )
+                            if (index != InterfaceStyle.entries.lastIndex) {
+                                Spacer(Modifier.height(8.dp))
+                            }
                         }
-                    }
 
-                    Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(16.dp))
+                    }
                     SettingsLabel("Тема оформления")
                     Spacer(Modifier.height(10.dp))
                     ThemeMode.entries.forEachIndexed { index, mode ->

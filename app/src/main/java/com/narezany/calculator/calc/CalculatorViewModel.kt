@@ -38,7 +38,9 @@ class CalculatorViewModel(private val savedState: SavedStateHandle) : ViewModel(
         val current = _state.value
         var expression = if (current.error != null || current.justEvaluated) "" else current.expression
 
-        if (needsMultiply(expression)) expression += "×"
+        // After a closed value ( ), %, ², π, e ) start an implicit multiplication.
+        // Never insert × after a digit — that would break normal number entry.
+        if (needsMultiplyBeforeNumber(expression)) expression += "×"
 
         val number = trailingNumber(expression)
         if (number.count { it.isDigit() } >= MAX_INPUT_DIGITS) return
@@ -56,7 +58,7 @@ class CalculatorViewModel(private val savedState: SavedStateHandle) : ViewModel(
         val current = _state.value
         var expression = if (current.error != null || current.justEvaluated) "" else current.expression
 
-        if (needsMultiply(expression)) expression += "×"
+        if (needsMultiplyBeforeNumber(expression)) expression += "×"
 
         val number = trailingNumber(expression)
         if (number.contains('.')) return
@@ -197,7 +199,7 @@ class CalculatorViewModel(private val savedState: SavedStateHandle) : ViewModel(
     fun onFunction(token: String) {
         val current = _state.value
         var expression = if (current.error != null || current.justEvaluated) "" else current.expression
-        if (needsMultiply(expression)) expression += "×"
+        if (needsImplicitMultiply(expression)) expression += "×"
         expression += token
         commit(inputState(current, expression))
     }
@@ -205,7 +207,7 @@ class CalculatorViewModel(private val savedState: SavedStateHandle) : ViewModel(
     fun onConstant(symbol: String) {
         val current = _state.value
         var expression = if (current.error != null || current.justEvaluated) "" else current.expression
-        if (needsMultiply(expression)) expression += "×"
+        if (needsImplicitMultiply(expression)) expression += "×"
         expression += symbol
         commit(inputState(current, expression))
     }
@@ -213,7 +215,7 @@ class CalculatorViewModel(private val savedState: SavedStateHandle) : ViewModel(
     fun onOpenParen() {
         val current = _state.value
         var expression = if (current.error != null || current.justEvaluated) "" else current.expression
-        if (needsMultiply(expression)) expression += "×"
+        if (needsImplicitMultiply(expression)) expression += "×"
         expression += "("
         commit(inputState(current, expression))
     }
@@ -261,10 +263,17 @@ class CalculatorViewModel(private val savedState: SavedStateHandle) : ViewModel(
             justEvaluated = false,
         )
 
-    private fun needsMultiply(expression: String): Boolean {
+    /** Implicit multiply before functions/constants/parens: 2sin(, 2π, 2( . */
+    private fun needsImplicitMultiply(expression: String): Boolean {
         val last = expression.lastOrNull() ?: return false
         return last.isDigit() || last == ')' || last == '%' || last == '²' ||
             last == 'π' || last == 'e'
+    }
+
+    /** Implicit multiply before a new number/decimal: )2, %2, ²2, π2, e2 — but NOT digit2. */
+    private fun needsMultiplyBeforeNumber(expression: String): Boolean {
+        val last = expression.lastOrNull() ?: return false
+        return last == ')' || last == '%' || last == '²' || last == 'π' || last == 'e'
     }
 
     private fun commit(state: CalculatorUiState) {

@@ -106,14 +106,8 @@ fun CalculatorTheme(
         ThemeMode.DARK -> true
     }
 
-    if (style == InterfaceStyle.GLASMIO) {
-        // Real Glasmio theme: MaterialTheme + Glasmio token locals + iOS typography.
-        GlasmioTheme(isDark = darkTheme) {
-            CompositionLocalProvider(
-                LocalInterfaceStyle provides style,
-                content = content,
-            )
-        }
+    if (style == InterfaceStyle.GLASMIO && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        GlasmioCalculatorTheme(darkTheme = darkTheme, content = content)
         return
     }
 
@@ -129,6 +123,19 @@ fun CalculatorTheme(
             colorScheme = colorScheme,
             typography = CalculatorTypography,
             shapes = CalculatorShapes,
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun GlasmioCalculatorTheme(
+    darkTheme: Boolean,
+    content: @Composable () -> Unit,
+) {
+    GlasmioTheme(isDark = darkTheme) {
+        CompositionLocalProvider(
+            LocalInterfaceStyle provides InterfaceStyle.GLASMIO,
             content = content,
         )
     }
