@@ -159,7 +159,18 @@ jobs:
           if [[ "$TAG" == *-* ]]; then
             EXTRA+=(--prerelease)
           fi
+          # Extract only this version's section from CHANGELOG.md.
+          NOTES="$RUNNER_TEMP/release-notes.md"
+          awk -v ver="$VERSION" '
+            /^## / { if (found) exit; found = ($0 == "## " ver) }
+            found { print }
+          ' CHANGELOG.md > "$NOTES"
+          if [ ! -s "$NOTES" ]; then
+            echo "No changelog section for $VERSION, using full CHANGELOG.md"
+            cp CHANGELOG.md "$NOTES"
+          fi
+
           gh release create "$TAG" "release-assets/$APK" \
             --title "MD3 Calculator ${VERSION}" \
-            --notes-file CHANGELOG.md \
+            --notes-file "$NOTES" \
             "${EXTRA[@]}"
