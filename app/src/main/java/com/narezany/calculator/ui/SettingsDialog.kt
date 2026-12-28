@@ -459,13 +459,6 @@ private fun DoneButton(onClick: () -> Unit) {
 }
 
 // ---------------------------------------------------------------------------
-// Glasmio (iOS 27 Liquid Glass) settings sheet
-// ---------------------------------------------------------------------------
-
-@Composable
-private fun GlasmioSettingsDialog(
-
-// ---------------------------------------------------------------------------
 // Glasmio (iOS 27 Liquid Glass) settings sheet — real Glasmio components
 // ---------------------------------------------------------------------------
 
